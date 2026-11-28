@@ -6,7 +6,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -614,17 +614,31 @@ def create_server():
         return r.json()
 
     @mcp.tool()
-    def verify_structure(smiles: str, image_path: str) -> dict:
-        """Cross-check a decoded SMILES against its source crop with the
-        deployment's visual verifier."""
-        from .config import harness_url
+    def render_structure(smiles: str, out_path: str) -> str:
+        """Render a candidate structure as a PNG for visual review."""
+        response = httpx.post(
+            f"{biocheminsight_url().rstrip('/')}/api/chem/render",
+            json={"smiles": smiles, "width": 800, "height": 600}, timeout=60, verify=False,
+        )
+        response.raise_for_status()
+        encoded = response.json()["image"].split(",", 1)[-1]
+        path = Path(out_path)
+        path.write_bytes(base64.b64decode(encoded, validate=True))
+        return str(path)
+
+    @mcp.tool()
+    def verify_structure(smiles: str, image_path: str,
+                         visual_review: Literal["matches", "differs", "uncertain"] = "uncertain") -> dict:
+        """Check a candidate graph against source evidence using the agent's visual review."""
         with open(image_path, "rb") as handle:
-            r = httpx.post(
+            response = httpx.post(
                 f"{harness_url().rstrip('/')}/v1/harness/verify-structure",
                 files={"file": handle},
-                data={"smiles": smiles}, timeout=180.0, verify=False)
-        r.raise_for_status()
-        return r.json()
+                data={"smiles": smiles, "visual_review": visual_review},
+                timeout=180.0, verify=False,
+            )
+        response.raise_for_status()
+        return response.json()
 
     @mcp.tool()
     def open_review_workspace(task_id: str) -> dict:
