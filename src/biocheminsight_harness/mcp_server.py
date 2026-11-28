@@ -551,7 +551,7 @@ def create_server():
             r = httpx.post(
                 f"{harness_url().rstrip('/')}/v1/structures/detect",
                 params={"conf": conf, "include_crops": include_crops},
-                files={"file": handle}, timeout=120.0)
+                files={"file": handle}, timeout=120.0, verify=False)
         r.raise_for_status()
         result = r.json()
         if out_dir and include_crops:
@@ -560,7 +560,8 @@ def create_server():
             out = Path(out_dir)
             out.mkdir(parents=True, exist_ok=True)
             for index, structure in enumerate(result.get("structures", [])):
-                crop = structure.get("crop_png_b64") or structure.get("crop")
+                crop = (structure.get("crop_png_base64") or structure.get("crop_png_b64")
+                        or structure.get("crop"))
                 if crop:
                     (out / f"box_{index}.png").write_bytes(
                         _b64.b64decode(crop))
@@ -581,7 +582,8 @@ def create_server():
         from .config import harness_url
         r = httpx.post(
             f"{harness_url().rstrip('/')}/v1/structures/recognize",
-            files={"file": ("region.png", buf, "image/png")}, timeout=180.0)
+            files={"file": ("region.png", buf, "image/png")},
+            timeout=180.0, verify=False)
         r.raise_for_status()
         return r.json()
 
