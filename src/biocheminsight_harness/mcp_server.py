@@ -412,6 +412,15 @@ def create_server():
             out["eta_seconds"] = eta
         if status == "completed":
             out["result"] = _result_links(task_id, task.get("type", ""))
+            params = task.get("params") or {}
+            coverage = {
+                key: params[key]
+                for key in ("detected_sequence_pages", "sequence_records_count", "sequence_records_incomplete",
+                            "failed_structure_pages", "failed_assay_pages", "missing_assay_names")
+                if key in params
+            }
+            if coverage:
+                out["result"]["coverage"] = coverage
         requests, pending = _pending_perception(task_id)
         if requests or pending:
             out["awaiting_perception"] = {"pending": pending, "requests": requests}

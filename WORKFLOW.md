@@ -137,7 +137,9 @@ is a text question and its prompt is the whole request. While it runs,
 `task_status` carries `elapsed_seconds` and `eta_seconds`; once it is
 `completed`, it carries a `result` block whose `download_url` and `download_task_result` both
 fetch the results zip, and `task_tables` reads structures, assays,
-merged or sar inline.
+merged or sar inline. Check the result’s coverage for failed pages, missing
+endpoints and incomplete sequences. The ZIP includes sequence evidence
+and page coverage when the document yields those records.
 
 The batch bound is a context budget: every sheet stays in your context
 as an image, so on a long backlog answer each batch from a fresh
