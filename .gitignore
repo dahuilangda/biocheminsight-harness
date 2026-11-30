@@ -10,6 +10,9 @@ dist/
 .venv/
 venv/
 .env
+.env.*
+!.env.example
+!.env.template
 
 # tooling state
 .pytest_cache/
