@@ -364,23 +364,25 @@ def create_server():
 
     @mcp.tool()
     def start_full_pipeline(pdf_id: str, strictness: str = "strict",
-                            assemble_markush: bool = True) -> str:
-        """Run extraction with the calling agent answering image and text perception requests."""
+                            assemble_markush: bool = True,
+                            perception_provider: Literal["agent", "deployment"] = "agent") -> str:
+        """Run extraction through the BioChemInsight API. Deployment mode reads source evidence on the server."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
             return client.start_full_pipeline(
                 pdf_id, structure_filter_strictness=strictness, assemble_markush=assemble_markush,
-                perception_provider="agent",
+                perception_provider=perception_provider,
             )
 
     @mcp.tool()
-    def start_sar_recovery(task_id: str, max_actions: int = 8) -> str:
-        """Start evidence recovery with the calling agent answering perception requests."""
+    def start_sar_recovery(task_id: str, max_actions: int = 8,
+                           perception_provider: Literal["agent", "deployment"] = "agent") -> str:
+        """Start evidence recovery through the BioChemInsight API using the selected perception provider."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
-            return client.start_sar_recovery(task_id, max_actions)
+            return client.start_sar_recovery(task_id, max_actions, perception_provider=perception_provider)
 
     @mcp.tool()
     def task_status(task_id: str) -> dict:

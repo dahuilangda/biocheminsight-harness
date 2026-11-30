@@ -42,10 +42,11 @@ class BioChemInsightClient:
 
 
 
-    def start_sar_recovery(self, task_id: str, max_actions: int = 8) -> str:
+    def start_sar_recovery(self, task_id: str, max_actions: int = 8, *,
+                           perception_provider: Literal["agent", "deployment"] = "agent") -> str:
         response = self.http.post(
             f"{self.base_url}/api/tasks/{task_id}/sar/recover",
-            json={"max_actions": max_actions, "perception_provider": "agent"},
+            json={"max_actions": max_actions, "perception_provider": perception_provider},
         )
         response.raise_for_status()
         return response.json()["task_id"]

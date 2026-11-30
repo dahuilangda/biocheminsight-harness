@@ -147,17 +147,17 @@ source sequence together when reviewing a result.
 
 ## Perception routing
 
-Mode is declared by the caller, not sniffed: `start_full_pipeline`
-always declares agent perception — every model call of the run, with an
-image or text only, becomes a request; the pipeline waits at
+`start_full_pipeline` and `start_sar_recovery` accept an explicit
+`perception_provider`. The default, `agent`, sends model calls as perception
+requests. The pipeline waits at
 `awaiting_perception` for its answer and goes on by itself once every
 answer has landed. `perception_batch` returns the pending requests as
 bounded batches (`BIOCHEMINSIGHT_PERCEPTION_BATCH`, default 8), each
 with its sheet as image content, and `perception_answers` submits a
 batch. Images asked the same question come several to one sheet, each
 under a band with its number, and are answered with one JSON object
-keyed by the number. Standalone API callers get the configured models
-by default and never see the protocol. The single-request tools
+keyed by the number. Select `deployment` to let the BioChemInsight API
+handle perception on the server. The single-request tools
 (`pipeline_perception_requests`, `fetch_perception_sheet`,
 `pipeline_perception_answer`) remain for agents that prefer them.
 `task_status` passes the deployment's timestamps and queue position,
