@@ -168,3 +168,17 @@ def test_failed_recovery_reports_preserved_open_gaps(monkeypatch):
     server = _session(monkeypatch, get, lambda request: httpx.Response(500))
 
     assert _status(server)["recovery"] == {"status": "blocked_provider", "open_gaps": 3}
+
+
+def test_recovery_reports_gap_counts_by_field(monkeypatch):
+    get = _handler([_task(status="completed", progress=1, params={
+        "sar_execution_status": "partial",
+        "sar_open_gaps": 3,
+        "sar_gaps_by_field": {"independent_name": 1, "ownership": 2},
+    })])
+    server = _session(monkeypatch, get, lambda request: httpx.Response(500))
+
+    assert _status(server)["recovery"]["gaps_by_field"] == {
+        "independent_name": 1,
+        "ownership": 2,
+    }

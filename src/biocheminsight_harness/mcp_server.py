@@ -372,6 +372,8 @@ def create_server():
                 "status": params["sar_execution_status"],
                 "open_gaps": params.get("sar_open_gaps"),
             }
+            if "sar_gaps_by_field" in params:
+                out["recovery"]["gaps_by_field"] = params["sar_gaps_by_field"]
         if status == "completed":
             out["result"] = _result_links(task_id, task.get("type", ""))
             coverage = {
