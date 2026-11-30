@@ -26,3 +26,10 @@ tests/
   transport; no deployment is needed.
 - Perception is supplied by the agent (see `skills/`), never by configured
   model keys.
+
+## Peptide packages
+
+BioChemInsight owns `packages/peptidecore` and `packages/cyclopeptide2d`.
+Use the deployment's peptidecore endpoints for residue graphs and HELM.
+Use the Workbench render endpoint for cyclic peptides and small molecules. Preserve the source
+sequence separately from the molecular graph in reports.

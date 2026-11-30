@@ -5,11 +5,11 @@ from typing import Any
 
 import httpx
 
-from .config import harness_url
+from .config import biocheminsight_url, harness_url
 
 
-def _post(path: str, payload: dict[str, Any], timeout: float) -> Any:
-    response = httpx.post(f"{harness_url().rstrip('/')}{path}",
+def _post(path: str, payload: dict[str, Any], timeout: float, *, base_url: str | None = None) -> Any:
+    response = httpx.post(f"{(base_url or harness_url()).rstrip('/')}{path}",
                           json=payload, timeout=timeout,
                           verify=False)
     response.raise_for_status()
@@ -54,3 +54,18 @@ def mass_arbitration(smiles: str, declared_mass: float | None = None,
     if ion_charge is not None:
         payload["ion_charge"] = ion_charge
     return _post("/v1/harness/mass-arbitration", payload, timeout)
+
+
+def assemble_peptide(notation: str, notation_format: str = "helm") -> dict:
+    return _post("/v1/peptides/assemble", {"notation": notation, "format": notation_format}, 30.0)
+
+
+def decompose_peptide(smiles: str) -> dict:
+    return _post("/v1/peptides/decompose", {"smiles": smiles}, 60.0)
+
+
+def render_structure(
+    smiles: str, molblock: str = "", width: int = 800, height: int = 600, image_format: str = "png",
+) -> dict:
+    payload = {"smiles": smiles, "molblock": molblock, "width": width, "height": height, "image_format": image_format}
+    return _post("/api/chem/render", payload, 30.0, base_url=biocheminsight_url())

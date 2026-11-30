@@ -154,7 +154,7 @@ def create_server():
         pipeline_ok, pipeline_ms = probe(f"{base}/api/tasks")
         try:
             from .config import harness_url, ocr_url
-            harness_ok, harness_ms = probe(f"{harness_url().rstrip('/')}/healthz")
+            harness_ok, harness_ms = probe(f"{harness_url().rstrip('/')}/v1/skills")
             ocr_ok, ocr_ms = probe(f"{ocr_url().rstrip('/')}/healthz")
         except Exception:
             harness_ok, ocr_ok = False, False
@@ -320,6 +320,14 @@ def create_server():
         out.write_text(json.dumps(markdowns, ensure_ascii=False, indent=1),
                        encoding="utf-8")
         return str(out)
+
+    @mcp.tool(description="Assemble a peptide using the deployment's peptidecore library.")
+    def assemble_peptide(notation: str, notation_format: Literal["helm", "biln", "fasta", "sequence"] = "helm") -> dict:
+        return chemistry.assemble_peptide(notation, notation_format)
+
+    @mcp.tool(description="Decompose a peptide structure into residue graphs and HELM using peptidecore.")
+    def decompose_peptide(smiles: str) -> dict:
+        return chemistry.decompose_peptide(smiles)
 
     @mcp.tool()
     def parse_peptide_notation(notation: str) -> dict:
@@ -613,16 +621,15 @@ def create_server():
         r.raise_for_status()
         return r.json()
 
-    @mcp.tool()
-    def render_structure(smiles: str, out_path: str) -> str:
-        """Render a candidate structure as a PNG for visual review."""
-        response = httpx.post(
-            f"{biocheminsight_url().rstrip('/')}/api/chem/render",
-            json={"smiles": smiles, "width": 800, "height": 600}, timeout=60, verify=False,
-        )
-        response.raise_for_status()
-        encoded = response.json()["image"].split(",", 1)[-1]
+    @mcp.tool(description="Draw a structure to a PNG or SVG file. Supply a Molfile to retain small-molecule source pose.")
+    def render_structure(smiles: str, out_path: str, molblock: str = "") -> str:
         path = Path(out_path)
+        image_format = "svg" if path.suffix.lower() == ".svg" else "png"
+        image = chemistry.render_structure(smiles, molblock, image_format=image_format)["image"]
+        header, encoded = image.split(",", 1)
+        mime = "image/svg+xml" if image_format == "svg" else "image/png"
+        if header != f"data:{mime};base64":
+            raise ValueError(f"Deployment did not return {image_format.upper()}.")
         path.write_bytes(base64.b64decode(encoded, validate=True))
         return str(path)
 

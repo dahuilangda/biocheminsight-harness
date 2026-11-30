@@ -65,3 +65,27 @@ def test_post_does_not_send_legacy_credentials(monkeypatch):
     chemistry._post("/v1/harness/parse-notation", {}, timeout=1.0)
     assert "auth" not in captured
     assert captured["verify"] is False
+
+
+
+def test_package_calls_use_the_workbench_and_chemistry_routes(monkeypatch):
+    monkeypatch.setenv("BIOCHEMINSIGHT_URL", "https://workbench.example")
+    monkeypatch.setenv("BIOCHEMINSIGHT_HARNESS_URL", "https://chemistry.example")
+    calls = []
+
+    def handle(request):
+        calls.append((request.url.host, request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"image": "data:image/png;base64,AA=="})
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(httpx, "post", lambda url, json, **_: client.post(url, json=json))
+
+    chemistry.assemble_peptide("AGA", "sequence")
+    chemistry.decompose_peptide("CCO")
+    chemistry.render_structure("CCO", "source molfile", 420, 320)
+
+    assert calls == [
+        ("chemistry.example", "/v1/peptides/assemble", {"notation": "AGA", "format": "sequence"}),
+        ("chemistry.example", "/v1/peptides/decompose", {"smiles": "CCO"}),
+        ("workbench.example", "/api/chem/render", {"smiles": "CCO", "molblock": "source molfile", "width": 420, "height": 320, "image_format": "png"}),
+    ]

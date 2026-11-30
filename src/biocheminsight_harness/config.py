@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 _CONFIG_FILE = Path.home() / ".biocheminsight" / "config.json"
 
@@ -33,8 +34,10 @@ def ocr_url() -> str:
 
 
 def harness_url() -> str:
-    return _setting("BIOCHEMINSIGHT_HARNESS_URL", "harness_url",
-                    "http://127.0.0.1:8011")
+    base = biocheminsight_url()
+    host = urlsplit(base).hostname
+    default = base if host and host not in {"localhost", "127.0.0.1", "::1"} else "http://127.0.0.1:8011"
+    return _setting("BIOCHEMINSIGHT_HARNESS_URL", "harness_url", default)
 
 
 def perception_batch_size() -> int:

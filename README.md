@@ -97,12 +97,23 @@ See [WORKFLOW.md](WORKFLOW.md) for the full procedure.
 └──────────────────────────────────────┘
 ```
 
+## Peptide packages
+
+BioChemInsight maintains [peptidecore and cyclopeptide2d](https://github.com/dahuilangda/BioChemInsight/tree/markush/packages).
+Use `assemble_peptide` or `decompose_peptide` for a residue graph and HELM.
+Pass cyclic peptide SMILES to `render_structure` for the same validated layout
+used in Workbench. For small molecules, supply a Molfile to preserve the source
+pose through local geometry refinement. Keep the molecular graph and
+source sequence together when reviewing a result.
+
 ## Tools
 
 | tool | purpose |
 |---|---|
 | `configure_deployment` | connect to a BioChemInsight server |
 | `deployment_status` | check connectivity |
+| `assemble_peptide` / `decompose_peptide` | assemble or recover a residue graph and HELM with peptidecore |
+| `render_structure` | draw a molecule with the Workbench renderer |
 | `parse_peptide_notation` | notation to tokens |
 | `resolve_peptide_notation` | evidence ladder + mass arbitration |
 | `peptide_fragment_forms` | backbone / cap forms |
@@ -160,7 +171,7 @@ per-table URLs. `task_list` shows the deployment's recent tasks.
 | variable | default | purpose |
 |---|---|---|
 | `BIOCHEMINSIGHT_URL` | `http://127.0.0.1:8000` | pipeline API |
-| `BIOCHEMINSIGHT_HARNESS_URL` | `http://127.0.0.1:8011` | chemistry endpoints |
+| `BIOCHEMINSIGHT_HARNESS_URL` | Deployment URL for remote servers, `http://127.0.0.1:8011` for local work | chemistry endpoints |
 | `OCR_URL` | `http://127.0.0.1:8010` | Page text extraction service |
 | `BIOCHEMINSIGHT_PERCEPTION_BATCH` | `8` | pending perception requests surfaced per poll |
 
