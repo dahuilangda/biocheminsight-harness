@@ -630,11 +630,19 @@ def create_server():
         r.raise_for_status()
         return r.json()
 
-    @mcp.tool(description="Draw a structure to a PNG or SVG file. Supply a Molfile to retain small-molecule source pose.")
-    def render_structure(smiles: str, out_path: str, molblock: str = "") -> str:
+    @mcp.tool(description="Draw a structure to a PNG or SVG file. Set preserve_source_pose for a drawing that must retain its supplied Molfile coordinates.")
+    def render_structure(
+        smiles: str, out_path: str, molblock: str = "", structure_type: str = "",
+        preserve_source_pose: bool = False,
+    ) -> str:
         path = Path(out_path)
         image_format = "svg" if path.suffix.lower() == ".svg" else "png"
-        image = chemistry.render_structure(smiles, molblock, image_format=image_format)["image"]
+        options = {}
+        if structure_type:
+            options["structure_type"] = structure_type
+        if preserve_source_pose:
+            options["preserve_source_pose"] = True
+        image = chemistry.render_structure(smiles, molblock, image_format=image_format, **options)["image"]
         header, encoded = image.split(",", 1)
         mime = "image/svg+xml" if image_format == "svg" else "image/png"
         if header != f"data:{mime};base64":

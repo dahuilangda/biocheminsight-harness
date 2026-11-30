@@ -66,6 +66,11 @@ def decompose_peptide(smiles: str) -> dict:
 
 def render_structure(
     smiles: str, molblock: str = "", width: int = 800, height: int = 600, image_format: str = "png",
+    structure_type: str = "", preserve_source_pose: bool = False,
 ) -> dict:
     payload = {"smiles": smiles, "molblock": molblock, "width": width, "height": height, "image_format": image_format}
+    if structure_type:
+        payload["structure_type"] = structure_type
+    if preserve_source_pose:
+        payload["preserve_source_pose"] = True
     return _post("/api/chem/render", payload, 30.0, base_url=biocheminsight_url())
