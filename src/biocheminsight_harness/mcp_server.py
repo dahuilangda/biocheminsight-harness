@@ -5,10 +5,12 @@ import base64
 import json
 import re
 import time
+from functools import partial, wraps
 from pathlib import Path
 from typing import Any, Literal
 
 import httpx
+from anyio import CapacityLimiter, to_thread
 
 from . import chemistry
 from . import coordination as coord
@@ -83,6 +85,20 @@ def create_server():
     from mcp.server.fastmcp import FastMCP
 
     mcp = FastMCP("biocheminsight-harness")
+
+    transfer_capacity = CapacityLimiter(2)
+    submission_capacity = CapacityLimiter(1)
+    perception_capacity = CapacityLimiter(1)
+
+    def bounded_tool(capacity):
+        def decorate(function):
+            @wraps(function)
+            async def execute(*args, **kwargs):
+                return await to_thread.run_sync(partial(function, *args, **kwargs), limiter=capacity)
+
+            return execute
+
+        return decorate
 
     @mcp.tool()
     def configure_deployment(url: str, ocr_url: str = "",
@@ -317,11 +333,15 @@ def create_server():
                                           ion_mz=ion_mz, ion_charge=ion_charge)
 
     @mcp.tool()
+    @bounded_tool(transfer_capacity)
     def upload_pdf(path: str) -> str:
         from .client import BioChemInsightClient
-        return BioChemInsightClient().upload_pdf(path)
+        client = BioChemInsightClient()
+        with client.http:
+            return client.upload_pdf(path)
 
     @mcp.tool()
+    @bounded_tool(submission_capacity)
     def start_full_pipeline(pdf_id: str, strictness: str = "strict",
                             assemble_markush: bool = True) -> str:
         """Start BioChemInsight extraction with perception handled in the calling coding session."""
@@ -334,6 +354,7 @@ def create_server():
             )
 
     @mcp.tool()
+    @bounded_tool(submission_capacity)
     def start_sar_recovery(task_id: str, max_actions: int = 8) -> str:
         """Start BioChemInsight evidence recovery with perception handled in the calling coding session."""
         from .client import BioChemInsightClient
@@ -411,6 +432,7 @@ def create_server():
                           for task in r.json().get("tasks") or []]}
 
     @mcp.tool()
+    @bounded_tool(perception_capacity)
     def perception_batch(task_id: str, limit: int = 0) -> list:
         """Next batch of the task's unanswered requests, ready to answer: for
         each request a text block with its id, task name, prompt and any
@@ -447,6 +469,7 @@ def create_server():
         }))]
 
     @mcp.tool()
+    @bounded_tool(perception_capacity)
     def perception_answers(task_id: str, answers: str) -> dict:
         """Submit a batch answered from perception_batch. `answers` is a JSON
         list of {"request_id": ..., "answer": ...}, where an answer is the
@@ -473,10 +496,12 @@ def create_server():
         return {"results": results, "pending": _pending_perception(task_id)[1]}
 
     @mcp.tool()
+    @bounded_tool(transfer_capacity)
     def download_task_result(task_id: str, dest_dir: str) -> str:
         from .client import BioChemInsightClient
-        dest = BioChemInsightClient().download_result(
-            task_id, Path(dest_dir) / f"{task_id}.zip")
+        client = BioChemInsightClient()
+        with client.http:
+            dest = client.download_result(task_id, Path(dest_dir) / f"{task_id}.zip")
         return str(dest)
 
     @mcp.tool()
