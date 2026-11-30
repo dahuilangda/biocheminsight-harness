@@ -405,12 +405,15 @@ def create_server():
         out = {"status": status, "progress": progress,
                "message": task.get("message"), "error": task.get("error"),
                "created_at": task.get("created_at"), "updated_at": task.get("updated_at")}
-        if task.get("queue_position") is not None:
-            out["queue_position"] = task.get("queue_position")
-        if sample is not None:
+        for key in ("queue_position", "queued_ahead", "queue_size", "elapsed_seconds"):
+            if task.get(key) is not None:
+                out[key] = task[key]
+        if task.get("estimated_remaining_seconds") is not None:
+            out["eta_seconds"] = task["estimated_remaining_seconds"]
+        if sample is not None and "elapsed_seconds" not in out:
             out["elapsed_seconds"] = round(time.monotonic() - sample["first_seen"])
         eta = _eta_seconds(sample, status, progress)
-        if eta is not None:
+        if eta is not None and "eta_seconds" not in out:
             out["eta_seconds"] = eta
         params = task.get("params") or {}
         if params.get("sar_execution_status"):
@@ -501,6 +504,8 @@ def create_server():
         items = json.loads(answers)
         if not isinstance(items, list):
             raise ValueError("answers must be a JSON list of {request_id, answer} objects")
+        if len(items) > 8:
+            raise ValueError("Submit at most 8 perception answers per call")
         results = []
         for item in items:
             request_id = str(item.get("request_id") or "")

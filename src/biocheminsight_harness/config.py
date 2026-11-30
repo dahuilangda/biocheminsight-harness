@@ -46,7 +46,7 @@ def perception_batch_size() -> int:
         size = int(raw)
     except ValueError:
         size = 8
-    return max(1, size)
+    return min(8, max(1, size))
 
 
 def save_deployment(url: str, ocr_url: str | None = None,
