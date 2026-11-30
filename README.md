@@ -1,44 +1,16 @@
 # biocheminsight-harness
 
-Parse patent and literature compound data — structures, peptide sequences,
-structure-activity tables — from inside coding agents via natural language.
-
-No API keys. No model configuration. The coding plan's tokens are the model.
+Extract structures, peptide and antibody sequences, and measurements from research PDFs through a coding agent. The Harness connects the agent to BioChemInsight over MCP. In agent-driven runs, the current coding session answers questions about the source pages.
 
 ## Quick start
 
-Paste the repo URL into your coding agent's input box:
+1. Give your coding agent [this repository](https://github.com/dahuilangda/biocheminsight-harness) and ask it to install and register `biocheminsight-harness` as an MCP server.
+2. Ask the agent to connect to `https://www.biocheminsight.top` or your own deployment and verify the connection with `deployment_status`.
+3. Give the agent a PDF path and describe what you want extracted. Ask for the results archive, source page references and the workbench review link.
 
-```
-https://github.com/dahuilangda/biocheminsight-harness
-```
+Keep the coding session active while the job runs. The agent uses `task_status` to check progress, `perception_batch` to read pending questions and `perception_answers` to submit its answers. Questions may include a page image or crop. Jobs waiting for answers resume once those answers arrive.
 
-The agent clones, installs, and registers the MCP server. Then tell it
-where your BioChemInsight deployment is:
-
-```
-连接到 https://your-host:6066
-```
-
-Keep polling while requests are pending: a perception call waits as long
-as `task_status` keeps asking about the task and continues in place the
-moment its answer lands. `perception_batch` hands you the next requests
-with their sheets as images and `perception_answers` takes the whole
-batch back; a request without an image is a text question whose `prompt`
-is the whole request. Nothing on the server needs a model endpoint for a
-run driven this way. After `PERCEPTION_WAIT_SECONDS` (default 60)
-without a poll the task moves to `awaiting_perception`, and the run
-starts again from the top once you answer, replaying every answered
-request from the cache.
-
-Then ask:
-
-```
-帮我解析 your-patent.pdf 这篇专利，输出结构、序列和活性数据，给一份报告
-```
-
-That's it. No manual pip install, no MCP config file, no environment
-variables — the agent handles all of it.
+See the [online guide](https://www.biocheminsight.top/docs#harness) for setup and job status, or [WORKFLOW.md](WORKFLOW.md) for the tool sequence.
 
 ### Manual install (optional)
 
@@ -57,45 +29,7 @@ MCP config (if your agent requires explicit registration):
 
 ## How it works
 
-```
-you ──natural language──▶ coding agent
-                             │
-        ┌────────────────────┼────────────────────┐
-        ▼                    ▼                    ▼
-  answer perception     evidence ladder      mass arbitration
-  requests (sheets      (RDKit)              (dual convention)
-  rendered server-side)
-        │                    │                    │
-        ▼                    ▼                    ▼
-   agent vision          named gaps           verified rows
-```
-
-The deployment renders pages and crops, ships every sheet with its
-question, and the agent answers from what is visibly printed. Without a
-deployment, the harness renders pages itself (`pdftoppm`/`pdfimages`) and
-the agent reads them directly. Deterministic chemistry validates every
-answer: mass arbitration rejects wrong readings, named gaps surface
-unknown tokens, chart data is transcribed from printed values only. No
-API keys, no model configuration — the coding plan's tokens are the model.
-
-See [WORKFLOW.md](WORKFLOW.md) for the full procedure.
-
-## Architecture
-
-```
-┌────────────────────────────────────────────────┐
-│ coding agent                                    │
-│  perception: reads rendered pages               │
-│  chemistry:  evidence ladder + mass arbitration │
-│  output:     merged.csv + report.md + gaps      │
-└─────────────────┬───────────────────────────────┘
-                  │ MCP tools           ▲ results
-                  ▼                     │
-┌──────────────────────────────────────┐
-│ BioChemInsight deployment            │
-│  pipeline · OCR · review UI│
-└──────────────────────────────────────┘
-```
+BioChemInsight runs the extraction and prepares source pages and crops. The Harness sends those materials to the calling agent in batches. The agent reads the printed evidence, and the deployment validates and links the answers to the extracted records. The workbench and archive retain page references and identify unresolved evidence.
 
 ## Peptide packages
 
