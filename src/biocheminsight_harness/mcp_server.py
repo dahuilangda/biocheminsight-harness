@@ -410,9 +410,14 @@ def create_server():
         eta = _eta_seconds(sample, status, progress)
         if eta is not None:
             out["eta_seconds"] = eta
+        params = task.get("params") or {}
+        if params.get("sar_execution_status"):
+            out["recovery"] = {
+                "status": params["sar_execution_status"],
+                "open_gaps": params.get("sar_open_gaps"),
+            }
         if status == "completed":
             out["result"] = _result_links(task_id, task.get("type", ""))
-            params = task.get("params") or {}
             coverage = {
                 key: params[key]
                 for key in ("detected_sequence_pages", "sequence_records_count", "sequence_records_incomplete",

@@ -193,3 +193,13 @@ def test_open_review_workspace_restores_pdf_and_task(monkeypatch, task_type, par
     url = urlsplit(json.loads(result.content[0].text)["url"])
     assert url.path == "/"
     assert parse_qs(url.query) == {"pdf": ["pdf-1"], parameter: ["t1"], "step": ["4"]}
+
+
+def test_failed_recovery_reports_preserved_open_gaps(monkeypatch):
+    get = _handler([_task(status="failed", progress=1, params={
+        "sar_execution_status": "blocked_provider",
+        "sar_open_gaps": 3,
+    })])
+    server = _session(monkeypatch, get, lambda request: httpx.Response(500))
+
+    assert _status(server)["recovery"] == {"status": "blocked_provider", "open_gaps": 3}
