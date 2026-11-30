@@ -7,13 +7,6 @@ import pytest
 from biocheminsight_harness import mcp_server
 
 
-@pytest.fixture(autouse=True)
-def clean_samples():
-    mcp_server._ETA_SAMPLES.clear()
-    yield
-    mcp_server._ETA_SAMPLES.clear()
-
-
 def _session(monkeypatch, get, post):
     transport = httpx.MockTransport(lambda request: get(request) if request.method == "GET" else post(request))
 
@@ -78,52 +71,24 @@ def test_status_carries_the_deployments_timestamps_and_queue_position(monkeypatc
     assert out["queue_position"] == 2
 
 
-def test_status_estimates_the_remaining_time_from_the_observed_pace(monkeypatch):
-    get = _handler([_task(progress=0.2), _task(progress=0.5)])
+def test_status_reports_server_timing(monkeypatch):
+    get = _handler([
+        _task(status="pending", queue_position=1, queued_ahead=0, queue_size=3, estimated_start_seconds=50),
+        _task(progress=0.5, elapsed_seconds=120, estimated_remaining_seconds=105),
+        _task(status="awaiting_perception", progress=0.5, elapsed_seconds=130),
+    ])
     server = _session(monkeypatch, get, lambda request: httpx.Response(500))
 
-    _status(server)
-    # pretend 100 active seconds passed between the two polls
-    sample = mcp_server._ETA_SAMPLES["t1"]
-    sample["first_seen"] -= 120
-    sample["last"] -= 100
-
-    out = _status(server)
-
-    # half of 100 s per 0.3 progress
-    assert out["elapsed_seconds"] == 120
-    assert out["eta_seconds"] == 167
-
-
-def test_the_perception_wait_is_kept_out_of_the_pace(monkeypatch):
-    get = _handler([_task(progress=0.2), _task(progress=0.2, status="awaiting_perception"),
-                    _task(progress=0.5)])
-    server = _session(monkeypatch, get, lambda request: httpx.Response(500))
-
-    _status(server)
-    sample = mcp_server._ETA_SAMPLES["t1"]
-    sample["first_seen"] -= 40
-    sample["last"] -= 30
-
-    _status(server)
-    # the task then waited ten minutes for answers before running again
-    sample["last"] -= 600
-
-    out = _status(server)
-
-    # only the 30 running seconds count, not the ten minutes of waiting
-    assert out["eta_seconds"] == 50
-
-
-def test_without_a_pace_there_is_no_estimate(monkeypatch):
-    get = _handler([_task(progress=0.2), _task(progress=0.2)])
-    server = _session(monkeypatch, get, lambda request: httpx.Response(500))
-
-    _status(server)
-    out = _status(server)
-
-    assert out["elapsed_seconds"] >= 0
-    assert "eta_seconds" not in out
+    queued = _status(server)
+    assert queued["estimated_start_seconds"] == 50
+    assert queued["queued_ahead"] == 0
+    assert queued["queue_size"] == 3
+    running = _status(server)
+    assert running["elapsed_seconds"] == 120
+    assert running["eta_seconds"] == 105
+    waiting = _status(server)
+    assert waiting["elapsed_seconds"] == 130
+    assert "eta_seconds" not in waiting
 
 
 def test_a_completed_task_returns_download_and_table_links(monkeypatch):

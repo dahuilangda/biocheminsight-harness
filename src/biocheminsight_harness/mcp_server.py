@@ -50,47 +50,6 @@ def _task_state(task_id: str) -> dict:
     return response.json()
 
 
-# Observed pace of each task, so task_status can estimate the remaining
-# time. Seconds count only while a task runs: the wait for perception
-# answers can last hours and says nothing about that pace.
-_ETA_SAMPLES: dict[str, dict] = {}
-_ETA_SAMPLE_LIMIT = 64
-_ETA_SAMPLE_TTL = 3600.0
-
-
-def _observe_task(task_id: str, status: str, progress: float) -> dict | None:
-    now = time.monotonic()
-    sample = _ETA_SAMPLES.get(task_id)
-    if sample is None:
-        if status in ("running", "awaiting_perception"):
-            sample = {"first_seen": now, "first_progress": progress,
-                      "active": 0.0, "last": now, "last_status": status}
-            _ETA_SAMPLES[task_id] = sample
-            while len(_ETA_SAMPLES) > _ETA_SAMPLE_LIMIT:
-                oldest = min(_ETA_SAMPLES, key=lambda key: _ETA_SAMPLES[key]["last"])
-                del _ETA_SAMPLES[oldest]
-        return sample
-    if now - sample["last"] > _ETA_SAMPLE_TTL:
-        _ETA_SAMPLES.pop(task_id, None)
-        return _observe_task(task_id, status, progress)
-    if sample["last_status"] == "running":
-        sample["active"] += now - sample["last"]
-    sample["last"], sample["last_status"] = now, status
-    return sample
-
-
-def _eta_seconds(sample, status: str, progress: float) -> int | None:
-    """Remaining seconds from the pace observed while the task ran. None
-    while there is no pace to extrapolate."""
-    if sample is None or status != "running":
-        return None
-    gained = progress - sample["first_progress"]
-    if gained <= 0.0 or sample["active"] <= 0.0:
-        return None
-    remaining = round((1.0 - progress) * sample["active"] / gained)
-    return remaining or None
-
-
 def _result_links(task_id: str, task_type: str) -> dict:
     """Download links for a finished run."""
     from .config import biocheminsight_url
@@ -401,20 +360,14 @@ def create_server():
         task = _task_state(task_id)
         status = task.get("status")
         progress = float(task.get("progress") or 0.0)
-        sample = _observe_task(task_id, status, progress)
         out = {"status": status, "progress": progress,
                "message": task.get("message"), "error": task.get("error"),
                "created_at": task.get("created_at"), "updated_at": task.get("updated_at")}
-        for key in ("queue_position", "queued_ahead", "queue_size", "elapsed_seconds"):
+        for key in ("queue_position", "queued_ahead", "queue_size", "elapsed_seconds", "estimated_start_seconds"):
             if task.get(key) is not None:
                 out[key] = task[key]
         if task.get("estimated_remaining_seconds") is not None:
             out["eta_seconds"] = task["estimated_remaining_seconds"]
-        if sample is not None and "elapsed_seconds" not in out:
-            out["elapsed_seconds"] = round(time.monotonic() - sample["first_seen"])
-        eta = _eta_seconds(sample, status, progress)
-        if eta is not None and "eta_seconds" not in out:
-            out["eta_seconds"] = eta
         params = task.get("params") or {}
         if params.get("sar_execution_status"):
             out["recovery"] = {
