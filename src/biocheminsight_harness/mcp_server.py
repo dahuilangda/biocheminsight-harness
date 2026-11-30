@@ -379,7 +379,7 @@ def create_server():
             coverage = {
                 key: params[key]
                 for key in ("detected_sequence_pages", "sequence_records_count", "sequence_records_incomplete",
-                            "sequence_listing", "structure_evidence_gaps", "failed_structure_pages",
+                            "sequence_listing", "structure_evidence_gaps", "result_evidence_gaps", "failed_structure_pages",
                             "failed_assay_pages", "missing_assay_names")
                 if key in params
             }
