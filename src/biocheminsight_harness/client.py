@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from time import monotonic, sleep
 from typing import Any, Literal
 
 import httpx
@@ -58,10 +59,22 @@ class BioChemInsightClient:
 
 
     def download_result(self, task_id: str, dest: str | Path) -> Path:
+        queued = self.http.post(f"{self.base_url}/api/tasks/{task_id}/exports")
+        queued.raise_for_status()
+        task = queued.json()
+        export_id = task["task_id"]
+        deadline = monotonic() + self.timeout * 4
+        while task["status"] in {"pending", "running"}:
+            if monotonic() >= deadline:
+                raise TimeoutError(f"Export {export_id} is still {task['status']}")
+            sleep(2)
+            task = self.task(export_id)
+        if task["status"] != "completed":
+            raise RuntimeError(task.get("error") or task.get("message") or task["status"])
         dest = Path(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with self.http.stream(
-            "GET", f"{self.base_url}/api/tasks/{task_id}/download",
+            "GET", f"{self.base_url}/api/tasks/{export_id}/download",
             timeout=self.timeout * 4,
         ) as response:
             response.raise_for_status()

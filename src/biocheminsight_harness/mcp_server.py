@@ -54,7 +54,7 @@ def _result_links(task_id: str, task_type: str) -> dict:
     """Download links for a finished run."""
     from .config import biocheminsight_url
     base = biocheminsight_url().rstrip("/")
-    return {"download_url": f"{base}/api/tasks/{task_id}/download",
+    return {"export_url": f"{base}/api/tasks/{task_id}/exports",
             "tables": frontend.task_table_urls(task_id, task_type)}
 
 

@@ -100,7 +100,7 @@ def test_a_completed_task_returns_download_and_table_links(monkeypatch):
     server = _session(monkeypatch, get, lambda request: httpx.Response(500))
     out = _status(server)
 
-    assert out["result"]["download_url"] == "https://deploy.example/api/tasks/t1/download"
+    assert out["result"]["export_url"] == "https://deploy.example/api/tasks/t1/exports"
     assert sorted(out["result"]["tables"]) == ["assays", "sar", "structures"]
     assert out["result"]["tables"]["structures"] == "https://deploy.example/api/tasks/t1/structures"
 
