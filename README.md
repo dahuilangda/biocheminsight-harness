@@ -113,7 +113,7 @@ source sequence together when reviewing a result.
 | `configure_deployment` | connect to a BioChemInsight server |
 | `deployment_status` | check connectivity |
 | `assemble_peptide` / `decompose_peptide` | assemble or recover a residue graph and HELM with peptidecore |
-| `render_structure` | draw a molecule with the Workbench renderer |
+| `render_structure` | draw with the Workbench renderer, with `preserve_source_pose` for source Molfile coordinates |
 | `parse_peptide_notation` | notation to tokens |
 | `resolve_peptide_notation` | evidence ladder + mass arbitration |
 | `peptide_fragment_forms` | backbone / cap forms |
