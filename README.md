@@ -12,6 +12,18 @@ Keep the coding session active while the job runs. The agent uses `task_status` 
 
 See the [online guide](https://www.biocheminsight.top/docs#harness) for setup and job status, or [WORKFLOW.md](WORKFLOW.md) for the tool sequence.
 
+### Shortcuts
+
+Connect the Harness MCP and open this repository as a workspace in your client.
+
+| Client | Parse a PDF | Check a task | Copy to the same path in another workspace |
+|---|---|---|---|
+| WorkBuddy | `/bci "./sample.pdf"` | `/bci status <task-id>` | [`.codebuddy/commands/bci.md`](.codebuddy/commands/bci.md) |
+| Claude Code | `/bci "./sample.pdf"` | `/bci status <task-id>` | [`.claude/commands/bci.md`](.claude/commands/bci.md) |
+| Codex | `$bci "./sample.pdf"` | `$bci status <task-id>` | [`.agents/skills/bci/`](.agents/skills/bci/) |
+
+In WorkBuddy, you can also attach a single PDF and send `/bci`. The parse shortcut tracks the extraction, saves the ZIP in the workspace, and returns the Workbench review link. The status shortcut checks the supplied task ID.
+
 ### Manual install (optional)
 
 ```bash
