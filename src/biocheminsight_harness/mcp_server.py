@@ -487,7 +487,7 @@ def create_server():
                 key: params[key]
                 for key in ("detected_sequence_pages", "sequence_records_count", "sequence_records_incomplete",
                             "sequence_listing", "structure_evidence_gaps", "result_evidence_gaps", "measurement_review_gaps",
-                            "failed_structure_pages",
+                            "failed_structure_pages", "unreviewed_structure_pages",
                             "failed_assay_pages", "missing_assay_names")
                 if key in params
             }
@@ -573,8 +573,22 @@ def create_server():
                 text=json.dumps({**request, "index": index, "batch": len(requests), "pending": pending},
                                 ensure_ascii=False)))
             if sheet_url:
-                response = httpx.get(sheet_url, timeout=60.0, headers=headers)
-                response.raise_for_status()
+                try:
+                    response = httpx.get(sheet_url, timeout=60.0, headers=headers)
+                    response.raise_for_status()
+                except httpx.HTTPStatusError as exc:
+                    raise RuntimeError(
+                        f"Review image {request['request_id']} returned HTTP {exc.response.status_code}. "
+                        f"Check task {task_id} before submitting answers."
+                    ) from exc
+                except httpx.TransportError as exc:
+                    raise RuntimeError(
+                        f"Could not transfer review image {request['request_id']} for task {task_id}. "
+                        f"Check the connection and continue the same task."
+                    ) from exc
+                media_type = response.headers.get("content-type", "").split(";", 1)[0]
+                if media_type != "image/png":
+                    raise RuntimeError(f"Review image {request['request_id']} for task {task_id} is not a PNG.")
                 blocks.append(ImageContent(
                     type="image", mimeType="image/png",
                     data=base64.b64encode(response.content).decode("ascii")))

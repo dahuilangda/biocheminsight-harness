@@ -290,3 +290,18 @@ def test_a_sheet_of_images_goes_through_the_batch_tools_as_it_is(deployment, mon
     assert json.loads(answered.content[0].text)["results"] == [
         {"request_id": "s1", "ok": True, "answered": "s1"}]
     assert posted == [{"answers": [{"request_id": "s1", "answer": json.dumps(keyed)}]}]
+
+
+def test_batch_reports_image_http_failure_with_request_id(deployment, monkeypatch):
+    def get(request):
+        if request.url.path.endswith("/sheet"):
+            return httpx.Response(503, json={"detail": "Unavailable"})
+        return httpx.Response(200, json={"requests": [
+            {"request_id": "s1", "task_name": "review", "sheet": True},
+        ], "pending": 1})
+
+    server = _session(monkeypatch, get, lambda _: pytest.fail("Unexpected answer submission"))
+    result = _run(_call(server, "perception_batch", {"task_id": "t1"}))
+    assert result.isError
+    assert "Review image s1 returned HTTP 503" in result.content[0].text
+    assert "task t1" in result.content[0].text
