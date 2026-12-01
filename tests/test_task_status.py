@@ -88,7 +88,10 @@ def test_mcp_rejects_deployment_perception(monkeypatch, tool, arguments):
     assert result.isError
     client_factory.assert_not_called()
     client_factory.return_value.__enter__.return_value = client_factory.return_value
-    getattr(client_factory.return_value, tool).return_value = "new-task"
+    client_factory.return_value.submit_full_pipeline.return_value = {
+        "task_id": "new-task", "status": "pending", "execution": {"plan": ["Review document"]},
+    }
+    client_factory.return_value.start_sar_recovery.return_value = "new-task"
     result = _run(_call(server, tool, arguments))
     assert not result.isError
 
@@ -226,7 +229,7 @@ def test_recovery_reports_gap_counts_by_field(monkeypatch):
 
 
 @pytest.mark.parametrize(("state", "action"), [
-    (_task("failed", retry_pages=[195], params={"perception_provider": "agent"}), "retry_measurement_review"),
+    (_task("failed", retry_pages=[195], private=True, params={"perception_provider": "agent"}), "retry_measurement_review"),
     (_task("completed", type="patent_import", pdf_id="pdf", filename="patent.pdf"), "download_pdf"),
 ])
 def test_status_surfaces_measurement_retry_and_patent_import(monkeypatch, state, action):
@@ -246,3 +249,13 @@ def test_deployment_failure_offers_source_pdf_for_agent_extraction(monkeypatch):
     status = _status(server)
     assert status["next_action"] == "stop"
     assert status["pdf_id"] == "pdf"
+
+
+def test_status_exposes_execution_and_step_progress(monkeypatch):
+    execution = {"plan": ["Review document"], "steps": [], "result_counts": {}, "usage": {"agent_tokens": None}}
+    work = {"completed": 2, "total": 6, "unit": "pages", "estimated_remaining_seconds": 12}
+    state = _task(execution=execution, work_progress=work, perception_pending=0)
+    server = _session(monkeypatch, _handler([state]), lambda request: httpx.Response(500))
+    result = _status(server)
+    assert result["execution"] == execution
+    assert result["work_progress"] == work

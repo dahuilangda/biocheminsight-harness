@@ -233,7 +233,7 @@ def test_the_answers_tool_submits_a_whole_batch(deployment, monkeypatch):
         {"request_id": "r2", "answer": '{"assays": []}'},
     ])}))
 
-    assert json.loads(result.content[0].text) == {"results": [
+    assert json.loads(result.content[0].text) == {"task_id": "t1", "results": [
         {"request_id": "r1", "ok": True, "answered": "x", "pending": 1},
         {"request_id": "r2", "ok": True, "answered": "x", "pending": 1}], "pending": 3}
     assert posted == [{"answer": '{"boxes": {}}'}, {"answer": '{"assays": []}'}]

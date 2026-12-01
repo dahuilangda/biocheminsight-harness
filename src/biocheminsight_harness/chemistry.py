@@ -10,8 +10,7 @@ from .config import biocheminsight_url, harness_url
 
 def _post(path: str, payload: dict[str, Any], timeout: float, *, base_url: str | None = None) -> Any:
     response = httpx.post(f"{(base_url or harness_url()).rstrip('/')}{path}",
-                          json=payload, timeout=timeout,
-                          verify=False)
+                          json=payload, timeout=timeout)
     response.raise_for_status()
     return response.json()
 

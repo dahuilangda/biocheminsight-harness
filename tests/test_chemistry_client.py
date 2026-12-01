@@ -65,7 +65,7 @@ def test_post_does_not_send_legacy_credentials(monkeypatch):
     monkeypatch.setattr(httpx, "post", fake_post)
     chemistry._post("/v1/harness/parse-notation", {}, timeout=1.0)
     assert "auth" not in captured
-    assert captured["verify"] is False
+    assert captured.get("verify", True) is True
 
 
 

@@ -7,6 +7,12 @@ import pytest
 from biocheminsight_harness.client import BioChemInsightClient
 
 
+@pytest.fixture(autouse=True)
+def connection_header(monkeypatch):
+    monkeypatch.setattr("biocheminsight_harness.client.connection_headers",
+                        lambda base, *, issuer=None: {"Authorization": "Bearer fixture"})
+
+
 def _client(routes: dict[str, dict]) -> BioChemInsightClient:
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -15,7 +21,7 @@ def _client(routes: dict[str, dict]) -> BioChemInsightClient:
         return httpx.Response(404, json={"detail": "not found"})
 
     transport = httpx.MockTransport(handler)
-    return BioChemInsightClient(base_url="http://mock",
+    return BioChemInsightClient(base_url="https://mock",
                                 http=httpx.Client(transport=transport))
 
 
@@ -41,7 +47,7 @@ def test_start_full_pipeline_and_status():
         assert request.url.path == "/api/tasks/t1"
         return httpx.Response(200, json={"task_id": "t1", "status": "running", "progress": 0.5})
 
-    client = BioChemInsightClient(base_url="http://mock",
+    client = BioChemInsightClient(base_url="https://mock",
                                  http=httpx.Client(transport=httpx.MockTransport(handler)))
     task_id = client.start_full_pipeline("abc123")
     assert task_id == "t1"
@@ -58,7 +64,7 @@ def test_recovery_keeps_perception_in_the_calling_session():
         return httpx.Response(200, json={"task_id": "recovery"})
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
-        client = BioChemInsightClient(base_url="http://mock", http=http)
+        client = BioChemInsightClient(base_url="https://mock", http=http)
         assert client.start_sar_recovery("source", 4) == "recovery"
 
 
@@ -72,7 +78,7 @@ def test_fetch_and_download_patent_pdf(tmp_path):
         return httpx.Response(200, content=b"%PDF-1.4")
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
-        client = BioChemInsightClient(base_url="http://mock", http=http)
+        client = BioChemInsightClient(base_url="https://mock", http=http)
         assert client.fetch_patent_pdf("WO2024163691A1") == "import"
         dest = client.download_pdf("example", tmp_path / "source.pdf")
         assert dest.read_bytes() == b"%PDF-1.4"
@@ -89,9 +95,32 @@ def test_retry_measurement_review_requires_agent_perception(provider):
         return httpx.Response(202, json={"task_id": "retry"})
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
-        client = BioChemInsightClient(base_url="http://mock", http=http)
+        client = BioChemInsightClient(base_url="https://mock", http=http)
         if provider == "agent":
             assert client.retry_measurement_review("original") == "retry"
         else:
             with pytest.raises(ValueError, match="only tasks that used agent perception"):
                 client.retry_measurement_review("original")
+
+
+def test_task_connection_is_issued_once(tmp_path, monkeypatch):
+    from biocheminsight_harness import task_connection
+
+    monkeypatch.setattr(task_connection, "_KEY_ROOT", tmp_path)
+    issued = []
+    token = "ab" * 32
+
+    def handler(request):
+        issued.append(request.url.path)
+        return httpx.Response(201, json={"key": token})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        assert task_connection.connection_headers("https://fixture") == {}
+        headers = task_connection.connection_headers("https://fixture", issuer=http)
+        assert headers == {"Authorization": "Bearer " + token}
+        assert task_connection.connection_headers("https://fixture", issuer=http) == headers
+        assert task_connection.connection_headers("https://other") == {}
+        with pytest.raises(ValueError, match="require HTTPS"):
+            task_connection.connection_headers("http://fixture", issuer=http)
+    assert issued == ["/api/task-connections"]
+    assert next(tmp_path.iterdir()).stat().st_mode & 0o077 == 0

@@ -45,9 +45,12 @@ def batch_requests(requests: list[dict], limit: int | None = None) -> list[dict]
     if limit is None:
         from .config import perception_batch_size
         limit = perception_batch_size()
-    ordered = sorted(
-        requests,
-        key=lambda r: (str(r.get("task_name", "")), str(r.get("request_id", ""))))
+    def order(request):
+        page = (request.get("about") or {}).get("page")
+        return (str(request.get("task_name", "")), page if type(page) is int else float("inf"),
+                request.get("created_at_ns", 0), str(request.get("request_id", "")))
+
+    ordered = sorted(requests, key=order)
     return ordered[:max(1, int(limit))]
 
 class PerceptionRouter:

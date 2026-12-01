@@ -18,7 +18,6 @@ def read_compound_labels(
             files={"file": (path.name, source, "application/pdf")},
             data={"page": str(page), "boxes": json.dumps(boxes)},
             timeout=60,
-            verify=False,
         )
     response.raise_for_status()
     return response.json()

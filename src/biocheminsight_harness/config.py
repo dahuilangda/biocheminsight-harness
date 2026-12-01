@@ -24,8 +24,14 @@ def _setting(env_key: str, file_key: str, default: str) -> str:
 
 
 def _canonical_url(url: str) -> str:
-    if url.rstrip("/") == "https://cc.biocats.top:6066":
+    url = url.strip().rstrip("/")
+    if url == "https://cc.biocats.top:6066":
         return _PUBLIC_URL
+    parsed = urlsplit(url)
+    if not parsed.hostname or parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
+        raise ValueError("Enter a deployment URL with a host and without embedded credentials")
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and _is_local_url(url)):
+        raise ValueError("Remote BioChemInsight connections require HTTPS")
     return url
 
 
@@ -38,7 +44,8 @@ def _is_local_url(url: str) -> bool:
 
 
 def configured_ocr_url() -> str | None:
-    return _setting("OCR_URL", "ocr_url", _setting("PADDLEOCR_URL", "paddleocr_url", "")) or None
+    url = _setting("OCR_URL", "ocr_url", _setting("PADDLEOCR_URL", "paddleocr_url", ""))
+    return _canonical_url(url) if url else None
 
 
 def ocr_url() -> str:
@@ -66,15 +73,20 @@ def perception_batch_size() -> int:
 
 def save_deployment(url: str, ocr_url: str | None = None,
                     harness_url_override: str | None = None) -> dict:
+    url = _canonical_url(url)
+    if ocr_url:
+        ocr_url = _canonical_url(ocr_url)
+    if harness_url_override:
+        harness_url_override = _canonical_url(harness_url_override)
     _CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     cfg = _config()
     cfg.pop("biocheminsight_user", None)
     cfg.pop("biocheminsight_pass", None)
-    cfg["biocheminsight_url"] = _canonical_url(url)
+    cfg["biocheminsight_url"] = url
     if ocr_url:
         cfg["ocr_url"] = ocr_url
         cfg.pop("paddleocr_url", None)
     if harness_url_override:
-        cfg["harness_url"] = _canonical_url(harness_url_override)
+        cfg["harness_url"] = harness_url_override
     _CONFIG_FILE.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     return cfg

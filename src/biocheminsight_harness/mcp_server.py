@@ -23,6 +23,7 @@ from . import sar as sar_mod
 from .config import biocheminsight_url, harness_url
 from . import frontend
 from . import identity
+from .task_connection import connection_headers
 from .shortcuts import install_shortcuts
 
 _LONG_PERCEPTION_WAIT_SECONDS = 300
@@ -63,8 +64,8 @@ def _write_measurement_prompt(session_id: str, out_dir: str, prompt: dict) -> Pa
 
 def _task_state(task_id: str) -> dict:
     from .config import biocheminsight_url
-    response = httpx.get(f"{biocheminsight_url().rstrip('/')}/api/tasks/{task_id}",
-                         timeout=30.0, verify=False)
+    base = biocheminsight_url()
+    response = httpx.get(f"{base}/api/tasks/{task_id}", timeout=30.0, headers=connection_headers(base))
     response.raise_for_status()
     return response.json()
 
@@ -87,7 +88,7 @@ def _pending_perception(task_id: str) -> tuple[list[dict], int]:
     from .perception import batch_requests
     base = biocheminsight_url().rstrip("/")
     response = httpx.get(
-        f"{base}/api/tasks/{task_id}/perception/requests", timeout=30.0, verify=False)
+        f"{base}/api/tasks/{task_id}/perception/requests", timeout=30.0, headers=connection_headers(base))
     response.raise_for_status()
     payload = response.json()
     requests = batch_requests(payload.get("requests", []))
@@ -137,7 +138,7 @@ def create_server():
         def probe(url: str, *, json_response: bool = True) -> tuple[bool, int]:
             started = time.monotonic()
             try:
-                response = httpx.get(url, timeout=5, verify=False)
+                response = httpx.get(url, timeout=5)
                 content_type = response.headers.get("content-type", "").split(";", 1)[0]
                 ok = response.is_success and (not json_response or content_type == "application/json")
             except httpx.HTTPError:
@@ -242,7 +243,7 @@ def create_server():
         from .config import biocheminsight_url
         url = (f"{biocheminsight_url().rstrip('/')}"
                f"/api/tasks/{task_id}/perception/requests/{request_id}/sheet")
-        r = httpx.get(url, timeout=60.0, verify=False)
+        r = httpx.get(url, timeout=60.0, headers=connection_headers(biocheminsight_url()))
         r.raise_for_status()
         from pathlib import Path
         out = Path(out_path)
@@ -260,7 +261,7 @@ def create_server():
         from .config import biocheminsight_url
         r = httpx.post(
             f"{biocheminsight_url().rstrip('/')}/api/tasks/{task_id}/perception/{request_id}/answer",
-            json={"answer": answer}, timeout=30.0, verify=False)
+            json={"answer": answer}, timeout=30.0, headers=connection_headers(biocheminsight_url()))
         r.raise_for_status()
         return r.json()
 
@@ -279,7 +280,7 @@ def create_server():
         from .config import harness_url
         r = httpx.post(
             f"{harness_url().rstrip('/')}/v1/agent-mode/{task_session_id}/monomer-dictionary",
-            json=payload, timeout=60.0, verify=False)
+            json=payload, timeout=60.0)
         r.raise_for_status()
         return r.json()
 
@@ -377,6 +378,17 @@ def create_server():
 
     @mcp.tool()
     @bounded_tool(submission_capacity)
+    def resume_task(task_id: str) -> dict:
+        """Continue the same private task after interruption. Ask the user before
+        resuming a failed or canceled task. Check task_status for pending answers."""
+        from .client import BioChemInsightClient
+        client = BioChemInsightClient()
+        with client.http:
+            task = client.resume_task(task_id)
+        return {"task_id": task["task_id"], "status": task["status"], "message": task["message"]}
+
+    @mcp.tool()
+    @bounded_tool(submission_capacity)
     def retry_measurement_review(task_id: str) -> str:
         """Retry an agent task from its saved measurement reviews."""
         from .client import BioChemInsightClient
@@ -388,14 +400,20 @@ def create_server():
     @bounded_tool(submission_capacity)
     def start_full_pipeline(pdf_id: str, strictness: str = "strict",
                             assemble_markush: bool = True,
-                            perception_provider: Literal["agent"] = "agent") -> str:
-        """Start extraction with vision and text requests answered in the coding session."""
+                            perception_provider: Literal["agent"] = "agent",
+                            previous_task_id: str | None = None) -> dict:
+        """Start or attach to the current extraction of a PDF. Keep the returned task ID
+        to monitor it and answer perception. Supply previous_task_id only when the user
+        explicitly requests a new extraction after that task has ended."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
-            return client.start_full_pipeline(
+            task = client.submit_full_pipeline(
                 pdf_id, structure_filter_strictness=strictness, assemble_markush=assemble_markush,
+                previous_task_id=previous_task_id,
             )
+        return {"task_id": task["task_id"], "status": task["status"],
+                "plan": task["execution"]["plan"]}
 
     @mcp.tool()
     @bounded_tool(submission_capacity)
@@ -413,9 +431,10 @@ def create_server():
         """Check the current stage, progress, and next action. When
         next_action is perception_batch, load the requests with that tool
         and submit answers with perception_answers. Follow progress_display
-        in user updates when the stage changes or about once a minute.
-        Timing estimates are included when available. Completed extractions
-        include result links. Measurement review retries are available for agent tasks."""
+        in user updates when the stage changes or at least once a minute.
+        Read the plan after submission. The execution snapshot reports step durations,
+        observed result counts, and reported usage. A work estimate applies to the
+        current step. Completed extractions include result links."""
         task = _task_state(task_id)
         status = task.get("status")
         progress = float(task.get("progress") or 0.0)
@@ -428,6 +447,9 @@ def create_server():
             out["progress_display"] = f"{'█' * filled}{'░' * (10 - filled)} {percent}%"
         for key in ("last_progress_at", "queue_position", "queued_ahead", "queue_size",
                     "elapsed_seconds", "estimated_start_seconds"):
+            if task.get(key) is not None:
+                out[key] = task[key]
+        for key in ("execution", "work_progress"):
             if task.get(key) is not None:
                 out[key] = task[key]
         if task.get("estimated_remaining_seconds") is not None:
@@ -452,7 +474,7 @@ def create_server():
                 return out
         if status == "failed" and task.get("retry_pages"):
             out["retry_pages"] = task["retry_pages"]
-            if out.get("perception_provider") == "agent":
+            if out.get("perception_provider") == "agent" and task.get("private") is True:
                 out["next_action"] = "retry_measurement_review"
             else:
                 out["next_action"] = "stop"
@@ -471,6 +493,9 @@ def create_server():
             }
             if coverage:
                 out["result"]["coverage"] = coverage
+        if status in {"failed", "canceled"} and task.get("private") and out.get("perception_provider") == "agent":
+            out["next_action"] = "resume_task"
+            return out
         if status in {"completed", "failed", "canceled"}:
             out["next_action"] = "download_task_result" if status == "completed" else "stop"
             return out
@@ -511,14 +536,13 @@ def create_server():
         """Recent pipeline tasks of the deployment, latest first: each with
         id, type, status, progress, message, updated_at. `status` narrows
         to one status (running, awaiting_perception, completed, failed).
-        This is the deployment's whole queue, not only the tasks you
-        started."""
+        Includes your private tasks and public deployment tasks."""
         from .config import biocheminsight_url
         r = httpx.get(
             f"{biocheminsight_url().rstrip('/')}/api/tasks",
             params={"status": status or "all", "sort_by": "updated_at",
                     "sort_dir": "desc", "page_size": 20},
-            timeout=30.0, verify=False)
+            timeout=30.0, headers=connection_headers(biocheminsight_url()))
         r.raise_for_status()
         return {"tasks": [{key: task.get(key) for key in ("task_id", "type", "status",
                                                           "progress", "message", "updated_at")}
@@ -536,6 +560,8 @@ def create_server():
         again until nothing is pending. Pass a smaller `limit` when the sheets
         are large."""
         from mcp.types import ImageContent, TextContent
+        from .config import biocheminsight_url
+        headers = connection_headers(biocheminsight_url())
         requests, pending = _pending_perception(task_id)
         if limit > 0:
             requests = requests[:limit]
@@ -547,7 +573,7 @@ def create_server():
                 text=json.dumps({**request, "index": index, "batch": len(requests), "pending": pending},
                                 ensure_ascii=False)))
             if sheet_url:
-                response = httpx.get(sheet_url, timeout=60.0, verify=False)
+                response = httpx.get(sheet_url, timeout=60.0, headers=headers)
                 response.raise_for_status()
                 blocks.append(ImageContent(
                     type="image", mimeType="image/png",
@@ -576,17 +602,26 @@ def create_server():
         if len(items) > 8:
             raise ValueError("Submit at most 8 perception answers per call")
         results = []
+        headers = connection_headers(base)
         for item in items:
             request_id = str(item.get("request_id") or "")
             answer = item.get("answer")
             text = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
-            response = httpx.post(
-                f"{base}/api/tasks/{task_id}/perception/{request_id}/answer",
-                json={"answer": text}, timeout=30.0, verify=False)
+            try:
+                response = httpx.post(
+                    f"{base}/api/tasks/{task_id}/perception/{request_id}/answer",
+                    json={"answer": text}, timeout=30.0, headers=headers)
+            except httpx.TransportError:
+                return {"task_id": task_id, "results": results, "next_action": "task_status",
+                        "message": "Connection interrupted. Check the same task for remaining answers."}
             outcome = (response.json() if response.headers.get("content-type", "").startswith("application/json")
                        else {"error": response.text[:200]})
             results.append({"request_id": request_id[:8], "ok": response.is_success, **outcome})
-        return {"results": results, "pending": _pending_perception(task_id)[1]}
+        try:
+            pending = _pending_perception(task_id)[1]
+        except httpx.TransportError:
+            return {"task_id": task_id, "results": results, "next_action": "task_status"}
+        return {"task_id": task_id, "results": results, "pending": pending}
 
     @mcp.tool()
     @bounded_tool(transfer_capacity)
@@ -618,7 +653,7 @@ def create_server():
             raise ValueError(f"table must be one of {sorted(allowed)}")
         r = _httpx.get(
             f"{biocheminsight_url().rstrip('/')}/api/tasks/{task_id}/{table}",
-            timeout=60.0, verify=False)
+            timeout=60.0, headers=connection_headers(biocheminsight_url()))
         r.raise_for_status()
         payload = r.json()
         for key in ("records", "rows", "units" if table == "sar" else table, "results"):
@@ -626,18 +661,6 @@ def create_server():
             if isinstance(rows, list):
                 return rows
         raise ValueError(f"Unexpected {table} response: missing records")
-
-    @mcp.tool()
-    def cancel_task(task_id: str) -> dict:
-        """Cancel a running pipeline task."""
-        import httpx as _httpx
-        from .config import biocheminsight_url
-        r = _httpx.post(
-            f"{biocheminsight_url().rstrip('/')}/api/tasks/{task_id}/cancel",
-            timeout=30.0, verify=False)
-        r.raise_for_status()
-        t = r.json()
-        return {"task_id": task_id, "status": t.get("status")}
 
     @mcp.tool()
     def detect_structures_on_page(page_image_path: str,
@@ -652,7 +675,7 @@ def create_server():
             r = httpx.post(
                 f"{harness_url().rstrip('/')}/v1/structures/detect",
                 params={"conf": conf, "include_crops": include_crops},
-                files={"file": handle}, timeout=120.0, verify=False)
+                files={"file": handle}, timeout=120.0)
         r.raise_for_status()
         result = r.json()
         if out_dir and include_crops:
@@ -684,7 +707,7 @@ def create_server():
         r = httpx.post(
             f"{harness_url().rstrip('/')}/v1/structures/recognize",
             files={"file": ("region.png", buf, "image/png")},
-            timeout=180.0, verify=False)
+            timeout=180.0)
         r.raise_for_status()
         return r.json()
 
@@ -696,7 +719,7 @@ def create_server():
         from .config import harness_url
         r = httpx.post(f"{harness_url().rstrip('/')}/v1/harness/parse-sequence",
                        json={"document_id": document_id, "notation": notation},
-                       timeout=120.0, verify=False)
+                       timeout=120.0)
         if r.status_code == 422:
             return {"error": (r.json().get("detail") or r.text[:200])}
         r.raise_for_status()
@@ -710,7 +733,7 @@ def create_server():
         from .config import harness_url
         r = httpx.post(
             f"{harness_url().rstrip('/')}/v1/peptides/smiles-to-sequence",
-            files={"file": ("smiles.txt", smiles.encode())}, timeout=120.0, verify=False)
+            files={"file": ("smiles.txt", smiles.encode())}, timeout=120.0)
         r.raise_for_status()
         return r.json()
 
@@ -743,16 +766,27 @@ def create_server():
                 f"{harness_url().rstrip('/')}/v1/harness/verify-structure",
                 files={"file": handle},
                 data={"smiles": smiles, "visual_review": visual_review},
-                timeout=180.0, verify=False,
+                timeout=180.0,
             )
         response.raise_for_status()
         return response.json()
 
     @mcp.tool()
     def open_review_workspace(task_id: str) -> dict:
+        """Create a Workbench link. Private task links can be opened once within five minutes."""
+        from urllib.parse import urlencode
+        from .config import biocheminsight_url
+
         task = _task_state(task_id)
-        return {"url": frontend.review_workspace_url(task_id, task.get("pdf_id", ""), task.get("type", "")),
-                "task_id": task_id}
+        url = frontend.review_workspace_url(task_id, task.get("pdf_id", ""), task.get("type", ""),
+                                            step=4 if task["status"] == "completed" else 2)
+        if task.get("private"):
+            base = biocheminsight_url()
+            response = httpx.post(f"{base}/api/tasks/{task_id}/review-links",
+                                  headers=connection_headers(base), timeout=30.0)
+            response.raise_for_status()
+            url += "#" + urlencode({"review": response.json()["code"], "task": task_id})
+        return {"url": url, "task_id": task_id}
 
     @mcp.tool()
     def task_artifact_urls(task_id: str) -> dict:
@@ -825,7 +859,7 @@ def create_server():
         response = httpx.post(f"{base}/start",
                               json={"source": source,
                                     "max_revisions": max_revisions},
-                              timeout=60.0, verify=False)
+                              timeout=60.0)
         response.raise_for_status()
         payload = response.json()
         session_id = payload["session_id"]
@@ -842,7 +876,7 @@ def create_server():
         answer = Path(answer_file).read_text(encoding="utf-8")
         base = f"{harness_url().rstrip('/')}/v1/harness/measurement-review"
         response = httpx.post(f"{base}/{session_id}/submit",
-                              json={"answer": answer}, timeout=120.0, verify=False)
+                              json={"answer": answer}, timeout=120.0)
         response.raise_for_status()
         payload = response.json()
         if payload["done"]:

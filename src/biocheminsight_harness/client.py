@@ -9,15 +9,16 @@ from urllib.parse import quote
 
 import httpx
 
-from .config import biocheminsight_url
+from .config import _canonical_url, biocheminsight_url
+from .task_connection import connection_headers
 
 
 class BioChemInsightClient:
     def __init__(self, base_url: str | None = None, timeout: float = 60.0,
                  http: httpx.Client | None = None):
-        self.base_url = (base_url or biocheminsight_url()).rstrip("/")
+        self.base_url = _canonical_url(base_url) if base_url is not None else biocheminsight_url()
         self.timeout = timeout
-        self.http = http or httpx.Client(timeout=timeout, verify=False)
+        self.http = http or httpx.Client(timeout=timeout)
 
     def upload_pdf(self, path: str | Path) -> str:
         with open(path, "rb") as handle:
@@ -39,43 +40,68 @@ class BioChemInsightClient:
         task_id = quote(task_id, safe="")
         if (self.task(task_id).get("params") or {}).get("perception_provider") != "agent":
             raise ValueError("Harness can retry only tasks that used agent perception")
-        response = self.http.post(f"{self.base_url}/api/tasks/{task_id}/retry")
+        response = self.http.post(f"{self.base_url}/api/tasks/{task_id}/retry", headers=connection_headers(self.base_url))
         response.raise_for_status()
         return response.json()["task_id"]
 
-    def start_full_pipeline(self, pdf_id: str,
-                            structure_filter_strictness: str = "strict",
-                            assemble_markush: bool = True,
-                            lang: str = "en") -> str:
+    def resume_task(self, task_id: str) -> dict[str, Any]:
+        response = self.http.post(f"{self.base_url}/api/tasks/{quote(task_id, safe='')}/resume",
+                                  headers=connection_headers(self.base_url))
+        response.raise_for_status()
+        return response.json()
+
+    def start_full_pipeline(
+        self, pdf_id: str, structure_filter_strictness: str = "strict",
+        assemble_markush: bool = True, lang: str = "en", *,
+        previous_task_id: str | None = None,
+    ) -> str:
+        return self.submit_full_pipeline(
+            pdf_id, structure_filter_strictness, assemble_markush, lang, previous_task_id=previous_task_id,
+        )["task_id"]
+
+    def submit_full_pipeline(
+        self, pdf_id: str, structure_filter_strictness: str = "strict",
+        assemble_markush: bool = True, lang: str = "en", *,
+        previous_task_id: str | None = None,
+    ) -> dict[str, Any]:
+        payload = {
+            "pdf_id": pdf_id,
+            "structure_filter_strictness": structure_filter_strictness,
+            "assemble_markush": assemble_markush,
+            "perception_provider": "agent",
+            "lang": lang,
+        }
+        if previous_task_id is not None:
+            payload["previous_task_id"] = previous_task_id
         response = self.http.post(
-            f"{self.base_url}/api/tasks/full-pipeline",
-            json={"pdf_id": pdf_id,
-                  "structure_filter_strictness": structure_filter_strictness,
-                  "assemble_markush": assemble_markush,
-                  "perception_provider": "agent",
-                  "lang": lang},
+            f"{self.base_url}/api/tasks/full-pipeline", json=payload,
+            headers=connection_headers(self.base_url, issuer=self.http),
         )
+        if response.status_code == 409:
+            detail = response.json().get("detail")
+            if isinstance(detail, dict):
+                raise ValueError(f'{detail["message"]}. Continue task {detail["task_id"]}.')
+            raise ValueError(detail or "Extraction submission conflicts with the current task")
         response.raise_for_status()
-        return response.json()["task_id"]
-
-
+        return response.json()
 
     def start_sar_recovery(self, task_id: str, max_actions: int = 8) -> str:
         response = self.http.post(
             f"{self.base_url}/api/tasks/{task_id}/sar/recover",
             json={"max_actions": max_actions, "perception_provider": "agent"},
+            headers=connection_headers(self.base_url, issuer=self.http),
         )
         response.raise_for_status()
         return response.json()["task_id"]
 
     def task(self, task_id: str) -> dict[str, Any]:
-        response = self.http.get(f"{self.base_url}/api/tasks/{task_id}")
+        response = self.http.get(f"{self.base_url}/api/tasks/{task_id}", headers=connection_headers(self.base_url))
         response.raise_for_status()
         return response.json()
 
 
     def download_result(self, task_id: str, dest: str | Path) -> Path:
-        queued = self.http.post(f"{self.base_url}/api/tasks/{task_id}/exports")
+        queued = self.http.post(f"{self.base_url}/api/tasks/{task_id}/exports", headers=connection_headers(self.base_url))
         queued.raise_for_status()
         task = queued.json()
         export_id = task["task_id"]
@@ -87,11 +113,11 @@ class BioChemInsightClient:
             task = self.task(export_id)
         if task["status"] != "completed":
             raise RuntimeError(task.get("error") or task.get("message") or task["status"])
-        return self._download(f"/api/tasks/{export_id}/download", dest)
+        return self._download(f"/api/tasks/{export_id}/download", dest, headers=connection_headers(self.base_url))
 
-    def _download(self, route: str, dest: str | Path) -> Path:
+    def _download(self, route: str, dest: str | Path, *, headers: dict[str, str] | None = None) -> Path:
         dest = Path(dest)
-        with self.http.stream("GET", f"{self.base_url}{route}", timeout=self.timeout * 4) as response:
+        with self.http.stream("GET", f"{self.base_url}{route}", timeout=self.timeout * 4, headers=headers) as response:
             response.raise_for_status()
             dest.parent.mkdir(parents=True, exist_ok=True)
             handle = NamedTemporaryFile(dir=dest.parent, delete=False)

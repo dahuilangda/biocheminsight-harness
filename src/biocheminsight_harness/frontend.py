@@ -6,14 +6,14 @@ from urllib.parse import urlencode
 from . import config
 
 
-def review_workspace_url(task_id: str, pdf_id: str, task_type: str) -> str:
+def review_workspace_url(task_id: str, pdf_id: str, task_type: str, *, step: int = 4) -> str:
     task_query = {
         "structure_extraction": "structureTask",
         "full_pipeline": "fullPipelineTask",
     }.get(task_type)
     if task_query is None or not pdf_id:
         raise ValueError("A PDF-backed structure or full pipeline task is required")
-    query = urlencode({"pdf": pdf_id, task_query: task_id, "step": 4})
+    query = urlencode({"pdf": pdf_id, task_query: task_id, "step": step})
     return f"{config.biocheminsight_url().rstrip('/')}/?{query}"
 
 

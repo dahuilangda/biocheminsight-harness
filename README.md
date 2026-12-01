@@ -83,12 +83,16 @@ source sequence together when reviewing a result.
 | `batch_fail` | release a failed batch for another worker |
 | `ocr_pages` | Page text as Markdown |
 | `fetch_patent_pdf` / `download_pdf` | import a patent by publication number or save an existing PDF locally |
-| `retry_measurement_review` | queue a linked retry for incomplete measurement page review |
+| `resume_task` / `retry_measurement_review` | continue the same private task from stored progress |
 | `upload_pdf` / `start_full_pipeline` / `task_status` / `task_list` / `download_task_result` | server pipeline; `task_status` carries elapsed/eta while running and the download and table links once completed |
 | `build_extraction_report` | markdown report |
 | `batch_partition` / `batch_claim` / `batch_complete` / `batch_merge` | parallel coordination |
 | `sar_build` / `sar_analysis` | SAR table and potency ranking |
 | `open_review_workspace` | frontend review URL |
+
+Remote connections require HTTPS and validate the server certificate. Plain HTTP is available on the local loopback interface.
+
+The deployment issues a task connection key when Harness submits its first extraction. Harness keeps the key in the current user's local configuration with restricted file permissions. Keep that configuration to continue private tasks from later sessions. A Workbench review link grants read access to one task, can be opened once, and expires after five minutes.
 
 ## Perception routing
 
@@ -99,7 +103,7 @@ In agent mode, the pipeline waits at
 answer has landed. If the coding session closes, open another session
 connected to the same deployment, call `task_status` with the original
 task ID, and follow `next_action`. Workbench can copy a resume prompt.
-Submitted answers and checkpoints carry over. For an incomplete agent task, follow the retry action returned by `task_status`. The retry reuses the agent’s saved reviews.
+Submitted answers and checkpoints carry over. Use the same task ID after a disconnect. When the user requests recovery from a terminal interruption, follow the resume action in `task_status`.
 
 `perception_batch` returns the pending requests as
 bounded batches (`BIOCHEMINSIGHT_PERCEPTION_BATCH`, default 8), each

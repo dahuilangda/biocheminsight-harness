@@ -8,13 +8,13 @@ Start the extraction with `start_full_pipeline`. Enable assembly when the user n
 
 ## Monitor
 
-Keep the task ID and follow `task_status`. If the session disconnects or a status call times out, query the same task. Compare `last_progress_at` and `progress`, and handle pending perception before judging a task stalled. Report failed or canceled tasks before submitting another run.
+Keep the original task ID and follow `task_status` until the task reaches a terminal state. If the session disconnects or a status call times out, query the same task. Compare `last_progress_at` and `progress`, and handle pending perception before judging a task stalled. Report terminal results before any new submission. Use the previous task ID only when the user explicitly asks for a new extraction.
 
-While monitoring, post a short user-visible message on the first status, when the task state changes, and about once per minute during steady work. Show `progress_display` and the current phase. Include the queue position, pending perception count, or server ETA when relevant and available. If progress is unchanged, report what the task is waiting on when known. Keep polling as needed for the work and group routine polls into one update. Report the terminal state with result links or the error.
+On submission, show the task ID and the execution plan. Poll during execution. Update the user at stage changes, when new results are available, and at least once a minute while work or waiting continues. Show completed work and the current step's estimate when available. Include step durations, confirmed result counts and reported usage. If the coding session does not expose token usage, mark it unavailable. End with the result links or the terminal error.
 
-When `task_status` requests perception, load the pending batch. Read its images in the coding session and answer text questions from the supplied context. Follow the response contracts and preserve panel numbers when submitting answers. Use the contract's uncertainty fields for unreadable evidence. If the client cannot display an image, report the limitation and retain the task ID.
+When `task_status` requests perception, load the pending batch. Read its images in the coding session and answer text questions from the supplied context. Follow the response contracts and preserve panel numbers when submitting answers. Use the contract's uncertainty fields for unreadable evidence. Continue bounded batches until the task reaches a terminal state. After a connection failure, check the original task and retrieve its remaining batch. If the client cannot display an image, report the limitation and retain the task ID.
 
-If measurement review is incomplete, call `retry_measurement_review` for an agent task, and monitor the new task ID.
+When a private task fails or is canceled, use the resume action only when the user asks to continue. Keep the same task ID.
 
 ## Verify
 
