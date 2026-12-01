@@ -113,35 +113,34 @@ def create_server():
 
     @mcp.tool()
     def deployment_status() -> dict:
-        """Check connectivity to every configured BioChemInsight endpoint:
-        pipeline API, harness chemistry, OCR service. Reports each probe's
-        round-trip time and warns when the deployment answers slowly, which
-        makes uploads and the many small calls of a parse run take minutes."""
-        def probe(url: str) -> tuple[bool, float]:
+        """Check the pipeline, chemistry and any configured direct OCR endpoint."""
+        from .config import deployment_ocr_url, harness_url
+
+        def probe(url: str, *, json_response: bool = True) -> tuple[bool, int]:
             started = time.monotonic()
             try:
-                ok = httpx.get(url, timeout=5, verify=False).is_success
-            except Exception:
+                response = httpx.get(url, timeout=5, verify=False)
+                content_type = response.headers.get("content-type", "").split(";", 1)[0]
+                ok = response.is_success and (not json_response or content_type == "application/json")
+            except httpx.HTTPError:
                 ok = False
             return ok, round((time.monotonic() - started) * 1000)
 
         base = biocheminsight_url().rstrip("/")
-        pipeline_ok, pipeline_ms = probe(f"{base}/api/tasks")
-        try:
-            from .config import harness_url, ocr_url
-            harness_ok, harness_ms = probe(f"{harness_url().rstrip('/')}/v1/skills")
-            ocr_ok, ocr_ms = probe(f"{ocr_url().rstrip('/')}/healthz")
-        except Exception:
-            harness_ok, ocr_ok = False, False
-            harness_ms = ocr_ms = 0
+        pipeline_ok, pipeline_ms = probe(f"{base}/api/capabilities")
+        harness_ok, harness_ms = probe(f"{harness_url().rstrip('/')}/v1/skills")
+        direct_ocr = deployment_ocr_url(base)
+        ocr_ok, ocr_ms = probe(f"{direct_ocr.rstrip('/')}/healthz", json_response=False) if direct_ocr else (None, None)
         out = {"biocheminsight_url": base,
                "pipeline": pipeline_ok,
                "harness_chemistry": harness_ok,
                "ocr_service": ocr_ok,
                "connected": pipeline_ok,
-               "roundtrip_ms": {"pipeline": pipeline_ms,
-                                "harness_chemistry": harness_ms,
-                                "ocr_service": ocr_ms}}
+               "roundtrip_ms": {"pipeline": pipeline_ms, "harness_chemistry": harness_ms}}
+        if ocr_ms is None:
+            out["ocr_service_state"] = "not_configured"
+        else:
+            out["roundtrip_ms"]["ocr_service"] = ocr_ms
         slow = [ms for ok, ms in ((pipeline_ok, pipeline_ms), (harness_ok, harness_ms))
                 if ok and ms > 1000]
         if slow:

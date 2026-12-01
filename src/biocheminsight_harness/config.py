@@ -27,16 +27,25 @@ def biocheminsight_url() -> str:
                     "http://127.0.0.1:8000")
 
 
+def _is_local_url(url: str) -> bool:
+    return urlsplit(url).hostname in {"localhost", "127.0.0.1", "::1"}
+
+
+def configured_ocr_url() -> str | None:
+    return _setting("OCR_URL", "ocr_url", _setting("PADDLEOCR_URL", "paddleocr_url", "")) or None
+
+
 def ocr_url() -> str:
-    return _setting("OCR_URL", "ocr_url",
-                    _setting("PADDLEOCR_URL", "paddleocr_url",
-                             "http://127.0.0.1:8010"))
+    return configured_ocr_url() or "http://127.0.0.1:8010"
+
+
+def deployment_ocr_url(base_url: str) -> str | None:
+    return ocr_url() if _is_local_url(base_url) else configured_ocr_url()
 
 
 def harness_url() -> str:
     base = biocheminsight_url()
-    host = urlsplit(base).hostname
-    default = base if host and host not in {"localhost", "127.0.0.1", "::1"} else "http://127.0.0.1:8011"
+    default = "http://127.0.0.1:8011" if _is_local_url(base) else base
     return _setting("BIOCHEMINSIGHT_HARNESS_URL", "harness_url", default)
 
 

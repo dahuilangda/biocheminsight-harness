@@ -33,8 +33,8 @@ def deployment(monkeypatch):
                         lambda: "https://deploy.example")
     monkeypatch.setattr("biocheminsight_harness.config.harness_url",
                         lambda: "https://chem.example")
-    monkeypatch.setattr("biocheminsight_harness.config.ocr_url",
-                        lambda: "https://ocr.example")
+    monkeypatch.setattr("biocheminsight_harness.config.deployment_ocr_url",
+                        lambda _base: "https://ocr.example")
     tools = {tool.name: tool.fn for tool in mcp_server.create_server()._tool_manager.list_tools()}
     return tools["deployment_status"], latency, failing
 
@@ -63,3 +63,25 @@ def test_a_slow_ocr_service_alone_does_not_trigger_the_note(deployment):
     status, latency, _failing = deployment
     latency["ocr.example"] = 3.0
     assert "note" not in status()
+
+
+def test_remote_pipeline_skips_unconfigured_direct_ocr(deployment, monkeypatch):
+    status, _latency, _failing = deployment
+    monkeypatch.setattr("biocheminsight_harness.config.deployment_ocr_url", lambda _base: None)
+    out = status()
+    assert out["connected"] is True
+    assert out["ocr_service"] is None
+    assert out["ocr_service_state"] == "not_configured"
+    assert "ocr_service" not in out["roundtrip_ms"]
+
+
+def test_direct_ocr_defaults_apply_only_to_local_deployments(monkeypatch):
+    from biocheminsight_harness.config import deployment_ocr_url
+
+    monkeypatch.setattr("biocheminsight_harness.config._config", lambda: {})
+    monkeypatch.delenv("OCR_URL", raising=False)
+    monkeypatch.delenv("PADDLEOCR_URL", raising=False)
+    assert deployment_ocr_url("https://deploy.example") is None
+    assert deployment_ocr_url("http://127.0.0.1:8000") == "http://127.0.0.1:8010"
+    monkeypatch.setenv("OCR_URL", "http://127.0.0.1:9090")
+    assert deployment_ocr_url("https://deploy.example") == "http://127.0.0.1:9090"

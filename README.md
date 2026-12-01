@@ -104,8 +104,10 @@ per-table URLs. `task_list` shows the deployment's recent tasks.
 |---|---|---|
 | `BIOCHEMINSIGHT_URL` | `http://127.0.0.1:8000` | pipeline API |
 | `BIOCHEMINSIGHT_HARNESS_URL` | Deployment URL for remote servers, `http://127.0.0.1:8011` for local work | chemistry endpoints |
-| `OCR_URL` | `http://127.0.0.1:8010` | Page text extraction service |
+| `OCR_URL` | `http://127.0.0.1:8010` for local work | Optional direct OCR endpoint |
 | `BIOCHEMINSIGHT_PERCEPTION_BATCH` | `8` | pending perception requests surfaced per poll |
+
+For a remote deployment, `deployment_status` reports direct OCR as unconfigured unless you supply an OCR URL. The pipeline handles its own OCR.
 
 Persisted in `~/.biocheminsight/config.json` via `configure_deployment`;
 environment variables override.
