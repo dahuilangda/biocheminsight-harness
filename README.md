@@ -22,17 +22,21 @@ Connect the Harness MCP and open this repository as a workspace in your client.
 | Claude Code | `/bci "./sample.pdf"` | `/bci status <task-id>` | [`.claude/commands/bci.md`](.claude/commands/bci.md) |
 | Codex | `$bci "./sample.pdf"` | `$bci status <task-id>` | [`.agents/skills/bci/`](.agents/skills/bci/) |
 
-#### Install in your current WorkBuddy workspace
+#### Install or upgrade
 
-If you already connected the MCP server, paste this once into the WorkBuddy conversation where you want to use the shortcut:
+Harness 0.1.1 installs the three shortcuts in your home directory when its MCP server starts. Upgrade the Harness in the Python environment used by your MCP connector, reload the connector, and open a new client session.
 
-```text
-Download https://raw.githubusercontent.com/dahuilangda/biocheminsight-harness/main/.codebuddy/commands/bci.md
-and save it verbatim as .codebuddy/commands/bci.md in the root of my current WorkBuddy workspace.
-Create the directory if needed and tell me the absolute path where you saved the file.
+```sh
+python -m pip install --upgrade "git+https://github.com/dahuilangda/biocheminsight-harness.git"
 ```
 
-Type `/bci` in the input box after saving. If it does not appear, start a new session in the same workspace. The command file must be in the workspace WorkBuddy opened. The MCP connection supplies the tools.
+To register the command immediately in a specific workspace, run the bundled installer from the same environment:
+
+```sh
+biocheminsight-install-shortcuts --workspace "/path/to/workspace"
+```
+
+Omit `--workspace` to install for your user account. Use `--client workbuddy`, `--client claude`, or `--client codex` to install for one client. Existing files are preserved, and differences are reported as conflicts.
 
 You can also attach a single PDF and send `/bci`. The parse shortcut tracks the extraction, saves the ZIP in the workspace, and returns the Workbench review link. The status shortcut checks the supplied task ID.
 

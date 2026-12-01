@@ -22,6 +22,7 @@ from . import sar as sar_mod
 from .config import biocheminsight_url, harness_url
 from . import frontend
 from . import identity
+from .shortcuts import install_shortcuts
 
 _IDLE_NOTES = {
     "awaiting_perception": "All answers are in and the task is being resumed. Keep polling.",
@@ -780,6 +781,7 @@ def create_server():
     return mcp
 
 def main():
+    install_shortcuts(Path.home())
     create_server().run()
 
 if __name__ == "__main__":
