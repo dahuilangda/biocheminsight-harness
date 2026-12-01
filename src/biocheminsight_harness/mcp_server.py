@@ -536,7 +536,7 @@ def create_server():
         """Recent pipeline tasks of the deployment, latest first: each with
         id, type, status, progress, message, updated_at. `status` narrows
         to one status (running, awaiting_perception, completed, failed).
-        Includes public job status for other tasks. Task details require access."""
+        Lists shared job status. Editing and perception require task ownership."""
         from .config import biocheminsight_url
         r = httpx.get(
             f"{biocheminsight_url().rstrip('/')}/api/tasks",
@@ -769,19 +769,10 @@ def create_server():
 
     @mcp.tool()
     def open_review_workspace(task_id: str) -> dict:
-        """Create a Workbench link. Private task links can be opened once within five minutes."""
-        from urllib.parse import urlencode
-        from .config import biocheminsight_url
-
+        """Open a task in Workbench. Viewers can read and download its results."""
         task = _task_state(task_id)
         url = frontend.review_workspace_url(task_id, task.get("pdf_id", ""), task.get("type", ""),
                                             step=4 if task["status"] == "completed" else 2)
-        if task.get("private"):
-            base = biocheminsight_url()
-            response = httpx.post(f"{base}/api/tasks/{task_id}/review-links",
-                                  headers=connection_headers(base), timeout=30.0)
-            response.raise_for_status()
-            url += "#" + urlencode({"review": response.json()["code"], "task": task_id})
         return {"url": url, "task_id": task_id}
 
     @mcp.tool()

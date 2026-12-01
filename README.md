@@ -92,7 +92,7 @@ source sequence together when reviewing a result.
 
 Remote connections require HTTPS and validate the server certificate. Plain HTTP is available on the local loopback interface.
 
-The deployment issues a task connection key when Harness submits its first extraction. Harness keeps the key in the current user's local configuration with restricted file permissions. Keep that configuration to continue private tasks from later sessions. A Workbench review link grants read access to one task, can be opened once, and expires after five minutes.
+The deployment issues a task connection key when Harness submits its first extraction. Harness keeps the key in the current user's local configuration with restricted file permissions. Keep that configuration to continue private tasks from later sessions. Jobs and Workbench links let viewers open tasks and download results. Task ownership controls editing and perception.
 
 ## Perception routing
 
