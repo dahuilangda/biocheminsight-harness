@@ -597,31 +597,27 @@ def create_server():
         from .config import biocheminsight_url
         base = biocheminsight_url().rstrip("/")
         items = json.loads(answers)
-        if not isinstance(items, list):
-            raise ValueError("answers must be a JSON list of {request_id, answer} objects")
-        if len(items) > 8:
-            raise ValueError("Submit at most 8 perception answers per call")
-        results = []
-        headers = connection_headers(base)
+        if not isinstance(items, list) or not 1 <= len(items) <= 8:
+            raise ValueError("Submit between 1 and 8 perception answers per call")
+        payload = []
         for item in items:
-            request_id = str(item.get("request_id") or "")
-            answer = item.get("answer")
-            text = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
-            try:
-                response = httpx.post(
-                    f"{base}/api/tasks/{task_id}/perception/{request_id}/answer",
-                    json={"answer": text}, timeout=30.0, headers=headers)
-            except httpx.TransportError:
-                return {"task_id": task_id, "results": results, "next_action": "task_status",
-                        "message": "Connection interrupted. Check the same task for remaining answers."}
-            outcome = (response.json() if response.headers.get("content-type", "").startswith("application/json")
-                       else {"error": response.text[:200]})
-            results.append({"request_id": request_id[:8], "ok": response.is_success, **outcome})
+            if not isinstance(item, dict) or not isinstance(item.get("request_id"), str) or "answer" not in item:
+                raise ValueError("Each item requires a request_id and an answer")
+            answer = item["answer"]
+            payload.append({
+                "request_id": item["request_id"],
+                "answer": answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False),
+            })
         try:
-            pending = _pending_perception(task_id)[1]
+            response = httpx.post(
+                f"{base}/api/tasks/{task_id}/perception/answers",
+                json={"answers": payload}, headers=connection_headers(base), timeout=30.0,
+            )
         except httpx.TransportError:
-            return {"task_id": task_id, "results": results, "next_action": "task_status"}
-        return {"task_id": task_id, "results": results, "pending": pending}
+            return {"task_id": task_id, "next_action": "task_status",
+                    "message": "Check the same task to see which answers remain."}
+        response.raise_for_status()
+        return response.json()
 
     @mcp.tool()
     @bounded_tool(transfer_capacity)

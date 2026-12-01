@@ -216,32 +216,38 @@ def test_the_batch_tool_limits_itself_and_says_when_nothing_is_pending(deploymen
     assert note["note"] == "Perception answers received. Waiting to resume."
 
 
-def test_the_answers_tool_submits_a_whole_batch(deployment, monkeypatch):
+def test_the_answers_tool_submits_the_batch_in_one_request(deployment, monkeypatch):
     posted = []
 
     def post(request):
-        import json as _json
-        posted.append(_json.loads(request.content))
-        return httpx.Response(200, json={"answered": "x", "pending": 1})
+        assert request.url.path == "/api/tasks/t1/perception/answers"
+        posted.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "task_id": "t1", "pending": 3, "resumed": False,
+            "results": [{"request_id": "r1", "ok": True}, {"request_id": "r2", "ok": True}],
+        })
 
-    def get(request):
-        return httpx.Response(200, json={"requests": [], "pending": 3})
+    def unexpected_get(request):
+        pytest.fail(f"Unexpected follow-up poll: {request.url.path}")
 
-    server = _session(monkeypatch, get, post)
+    server = _session(monkeypatch, unexpected_get, post)
     result = _run(_call(server, "perception_answers", {"task_id": "t1", "answers": json.dumps([
         {"request_id": "r1", "answer": {"boxes": {}}},
         {"request_id": "r2", "answer": '{"assays": []}'},
     ])}))
 
-    assert json.loads(result.content[0].text) == {"task_id": "t1", "results": [
-        {"request_id": "r1", "ok": True, "answered": "x", "pending": 1},
-        {"request_id": "r2", "ok": True, "answered": "x", "pending": 1}], "pending": 3}
-    assert posted == [{"answer": '{"boxes": {}}'}, {"answer": '{"assays": []}'}]
+    assert json.loads(result.content[0].text)["pending"] == 3
+    assert posted == [{"answers": [
+        {"request_id": "r1", "answer": '{"boxes": {}}'},
+        {"request_id": "r2", "answer": '{"assays": []}'},
+    ]}]
 
 
 def test_a_rejected_answer_is_reported_not_raised(deployment, monkeypatch):
     def post(request):
-        return httpx.Response(422, json={"error": "answer for roles missing required keys ['boxes']"})
+        return httpx.Response(200, json={"task_id": "t1", "pending": 1, "results": [
+            {"request_id": "r9", "ok": False, "error": "answer for roles missing required keys ['boxes']"},
+        ]})
 
     server = _session(monkeypatch, lambda request: httpx.Response(200, json={"requests": [], "pending": 1}), post)
     result = _run(_call(server, "perception_answers",
@@ -266,7 +272,9 @@ def test_a_sheet_of_images_goes_through_the_batch_tools_as_it_is(deployment, mon
 
     def post(request):
         posted.append(json.loads(request.content))
-        return httpx.Response(200, json={"answered": "s1", "pending": 0})
+        return httpx.Response(200, json={"task_id": "t1", "pending": 0, "results": [
+            {"request_id": "s1", "ok": True, "answered": "s1"},
+        ]})
 
     server = _session(monkeypatch, get, post)
     batch = _run(_call(server, "perception_batch", {"task_id": "t1"}))
@@ -280,5 +288,5 @@ def test_a_sheet_of_images_goes_through_the_batch_tools_as_it_is(deployment, mon
         {"request_id": "s1", "answer": keyed}])}))
 
     assert json.loads(answered.content[0].text)["results"] == [
-        {"request_id": "s1", "ok": True, "answered": "s1", "pending": 0}]
-    assert posted == [{"answer": json.dumps(keyed)}]
+        {"request_id": "s1", "ok": True, "answered": "s1"}]
+    assert posted == [{"answers": [{"request_id": "s1", "answer": json.dumps(keyed)}]}]
