@@ -8,9 +8,9 @@ Input: $ARGUMENTS
 Use the registered BioChemInsight Harness.
 
 - Status request: use `task_status` and report progress and the next action.
-- Retry request: use `retry_measurement_review` for a task with incomplete measurement review. Confirm the requested perception provider matches the original task before submitting the retry.
+- Retry request: use `retry_measurement_review` when an agent task has incomplete measurement review.
 - Download request: use `download_pdf` for the source or `download_task_result` for an extraction archive.
-- Extraction request: use `upload_pdf` for a local PDF or `fetch_patent_pdf` for a publication number. Start the extraction with `perception_provider="agent"`. Select `deployment` only when the user explicitly requests BioChemInsight's models.
+- Extraction request: use `upload_pdf` for a local PDF or `fetch_patent_pdf` for a publication number. Start the extraction with `start_full_pipeline`.
 
 Report the extraction task ID when it is available. Follow `task_status` as the job progresses. When it requests perception, read the images in the coding session and answer the pending vision or text questions using the returned contracts. If the client cannot display an image, report the limitation with the task ID.
 

@@ -74,25 +74,23 @@ def test_status_carries_the_deployments_timestamps_and_queue_position(monkeypatc
     assert out["progress_display"] == "██░░░░░░░░ 20%"
 
 
-@pytest.mark.parametrize("arguments, provider", [
-    ({}, "agent"),
-    ({"perception_provider": "deployment"}, "deployment"),
+@pytest.mark.parametrize("tool, arguments", [
+    ("start_full_pipeline", {"pdf_id": "pdf-1"}),
+    ("start_sar_recovery", {"task_id": "task-1"}),
 ])
-def test_pipeline_routes_perception_over_mcp(monkeypatch, arguments, provider):
+def test_mcp_rejects_deployment_perception(monkeypatch, tool, arguments):
     from unittest.mock import MagicMock
 
-    client = MagicMock()
-    client.start_full_pipeline.return_value = "task-1"
-    monkeypatch.setattr("biocheminsight_harness.client.BioChemInsightClient", lambda: client)
+    client_factory = MagicMock()
+    monkeypatch.setattr("biocheminsight_harness.client.BioChemInsightClient", client_factory)
     server = mcp_server.create_server()._mcp_server
-
-    result = _run(_call(server, "start_full_pipeline", {"pdf_id": "pdf-1", **arguments}))
-
+    result = _run(_call(server, tool, {**arguments, "perception_provider": "deployment"}))
+    assert result.isError
+    client_factory.assert_not_called()
+    client_factory.return_value.__enter__.return_value = client_factory.return_value
+    getattr(client_factory.return_value, tool).return_value = "new-task"
+    result = _run(_call(server, tool, arguments))
     assert not result.isError
-    client.start_full_pipeline.assert_called_once_with(
-        "pdf-1", structure_filter_strictness="strict", assemble_markush=True,
-        perception_provider=provider,
-    )
 
 
 def test_status_reports_server_timing(monkeypatch):
@@ -228,7 +226,7 @@ def test_recovery_reports_gap_counts_by_field(monkeypatch):
 
 
 @pytest.mark.parametrize(("state", "action"), [
-    (_task("failed", retry_pages=[195]), "retry_measurement_review"),
+    (_task("failed", retry_pages=[195], params={"perception_provider": "agent"}), "retry_measurement_review"),
     (_task("completed", type="patent_import", pdf_id="pdf", filename="patent.pdf"), "download_pdf"),
 ])
 def test_status_surfaces_measurement_retry_and_patent_import(monkeypatch, state, action):
@@ -239,3 +237,12 @@ def test_status_surfaces_measurement_retry_and_patent_import(monkeypatch, state,
         assert result["result"]["pdf_id"] == "pdf"
     else:
         assert result["retry_pages"] == [195]
+
+
+
+def test_deployment_failure_offers_source_pdf_for_agent_extraction(monkeypatch):
+    task = _task("failed", retry_pages=[195], pdf_id="pdf", params={"perception_provider": "deployment"})
+    server = _session(monkeypatch, _handler([task]), lambda request: httpx.Response(500))
+    status = _status(server)
+    assert status["next_action"] == "stop"
+    assert status["pdf_id"] == "pdf"

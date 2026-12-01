@@ -2,6 +2,7 @@
 import json
 
 import httpx
+import pytest
 
 from biocheminsight_harness.client import BioChemInsightClient
 
@@ -53,13 +54,12 @@ def test_start_full_pipeline_and_status():
 def test_recovery_keeps_perception_in_the_calling_session():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/api/tasks/source/sar/recover"
-        assert json.loads(request.content) == {"max_actions": 4, "perception_provider": provider}
+        assert json.loads(request.content) == {"max_actions": 4, "perception_provider": "agent"}
         return httpx.Response(200, json={"task_id": "recovery"})
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         client = BioChemInsightClient(base_url="http://mock", http=http)
-        for provider in ("agent", "deployment"):
-            assert client.start_sar_recovery("source", 4, perception_provider=provider) == "recovery"
+        assert client.start_sar_recovery("source", 4) == "recovery"
 
 
 def test_fetch_and_download_patent_pdf(tmp_path):
@@ -78,12 +78,20 @@ def test_fetch_and_download_patent_pdf(tmp_path):
         assert dest.read_bytes() == b"%PDF-1.4"
 
 
-def test_retry_measurement_review_preserves_task_settings():
+@pytest.mark.parametrize("provider", ["agent", "deployment"])
+def test_retry_measurement_review_requires_agent_perception(provider):
     def handler(request):
+        if request.method == "GET":
+            assert request.url.path == "/api/tasks/original"
+            return httpx.Response(200, json={"params": {"perception_provider": provider}})
+        assert provider == "agent"
         assert request.url.path == "/api/tasks/original/retry"
-        assert not request.content
         return httpx.Response(202, json={"task_id": "retry"})
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         client = BioChemInsightClient(base_url="http://mock", http=http)
-        assert client.retry_measurement_review("original") == "retry"
+        if provider == "agent":
+            assert client.retry_measurement_review("original") == "retry"
+        else:
+            with pytest.raises(ValueError, match="only tasks that used agent perception"):
+                client.retry_measurement_review("original")

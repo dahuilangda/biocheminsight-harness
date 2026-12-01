@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import monotonic, sleep
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -36,21 +36,23 @@ class BioChemInsightClient:
         return self._download(f"/api/pdfs/{quote(pdf_id, safe='')}/file", dest)
 
     def retry_measurement_review(self, task_id: str) -> str:
-        response = self.http.post(f"{self.base_url}/api/tasks/{quote(task_id, safe='')}/retry")
+        task_id = quote(task_id, safe="")
+        if (self.task(task_id).get("params") or {}).get("perception_provider") != "agent":
+            raise ValueError("Harness can retry only tasks that used agent perception")
+        response = self.http.post(f"{self.base_url}/api/tasks/{task_id}/retry")
         response.raise_for_status()
         return response.json()["task_id"]
 
     def start_full_pipeline(self, pdf_id: str,
                             structure_filter_strictness: str = "strict",
                             assemble_markush: bool = True,
-                            lang: str = "en", *,
-                            perception_provider: Literal["agent", "deployment"] = "agent") -> str:
+                            lang: str = "en") -> str:
         response = self.http.post(
             f"{self.base_url}/api/tasks/full-pipeline",
             json={"pdf_id": pdf_id,
                   "structure_filter_strictness": structure_filter_strictness,
                   "assemble_markush": assemble_markush,
-                  "perception_provider": perception_provider,
+                  "perception_provider": "agent",
                   "lang": lang},
         )
         response.raise_for_status()
@@ -58,11 +60,10 @@ class BioChemInsightClient:
 
 
 
-    def start_sar_recovery(self, task_id: str, max_actions: int = 8, *,
-                           perception_provider: Literal["agent", "deployment"] = "agent") -> str:
+    def start_sar_recovery(self, task_id: str, max_actions: int = 8) -> str:
         response = self.http.post(
             f"{self.base_url}/api/tasks/{task_id}/sar/recover",
-            json={"max_actions": max_actions, "perception_provider": perception_provider},
+            json={"max_actions": max_actions, "perception_provider": "agent"},
         )
         response.raise_for_status()
         return response.json()["task_id"]

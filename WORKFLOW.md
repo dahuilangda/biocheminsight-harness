@@ -124,7 +124,7 @@ upload_pdf → start_full_pipeline → task_status → download_task_result
 build_extraction_report(task_dir, out_path)
 ```
 
-Choose `agent` to answer perception requests in the coding session. For unattended execution, explicitly pass `perception_provider=deployment`. Keep the task ID across session restarts and check it with `task_status`. Follow `next_action` when available.
+Answer perception requests in the coding session. Keep the task ID across session restarts and check it with `task_status`. Follow `next_action` when available.
 
 When an agent run asks for `perception_batch`,
 take the next batch with `perception_batch`: each request comes as a

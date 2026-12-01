@@ -378,7 +378,7 @@ def create_server():
     @mcp.tool()
     @bounded_tool(submission_capacity)
     def retry_measurement_review(task_id: str) -> str:
-        """Queue a retry from saved reviews using the original task's perception provider."""
+        """Retry an agent task from its saved measurement reviews."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
@@ -388,27 +388,24 @@ def create_server():
     @bounded_tool(submission_capacity)
     def start_full_pipeline(pdf_id: str, strictness: str = "strict",
                             assemble_markush: bool = True,
-                            perception_provider: Literal["agent", "deployment"] = "agent") -> str:
-        """Start extraction. Use agent and answer vision and text requests in this
-        coding session. Set deployment only when the user explicitly asks to use
-        BioChemInsight's models. Running asynchronously still supports agent perception."""
+                            perception_provider: Literal["agent"] = "agent") -> str:
+        """Start extraction with vision and text requests answered in the coding session."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
             return client.start_full_pipeline(
                 pdf_id, structure_filter_strictness=strictness, assemble_markush=assemble_markush,
-                perception_provider=perception_provider,
             )
 
     @mcp.tool()
     @bounded_tool(submission_capacity)
     def start_sar_recovery(task_id: str, max_actions: int = 8,
-                           perception_provider: Literal["agent", "deployment"] = "agent") -> str:
-        """Start asynchronous evidence recovery using the selected perception provider."""
+                           perception_provider: Literal["agent"] = "agent") -> str:
+        """Start evidence recovery with perception answered in the coding session."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
-            return client.start_sar_recovery(task_id, max_actions, perception_provider=perception_provider)
+            return client.start_sar_recovery(task_id, max_actions)
 
     @mcp.tool()
     @bounded_tool(status_capacity)
@@ -418,8 +415,7 @@ def create_server():
         and submit answers with perception_answers. Follow progress_display
         in user updates when the stage changes or about once a minute.
         Timing estimates are included when available. Completed extractions
-        include result links. If a retry is available, it retains the task's
-        original perception provider."""
+        include result links. Measurement review retries are available for agent tasks."""
         task = _task_state(task_id)
         status = task.get("status")
         progress = float(task.get("progress") or 0.0)
@@ -456,7 +452,12 @@ def create_server():
                 return out
         if status == "failed" and task.get("retry_pages"):
             out["retry_pages"] = task["retry_pages"]
-            out["next_action"] = "retry_measurement_review"
+            if out.get("perception_provider") == "agent":
+                out["next_action"] = "retry_measurement_review"
+            else:
+                out["next_action"] = "stop"
+                out["note"] = "To continue in the coding session, start an agent extraction with the source PDF ID."
+                out["pdf_id"] = task.get("pdf_id")
             return out
         if status == "completed":
             out["result"] = _result_links(task_id, task.get("type", ""))
@@ -735,7 +736,7 @@ def create_server():
 
     @mcp.tool()
     def verify_structure(smiles: str, image_path: str,
-                         visual_review: Literal["matches", "differs", "uncertain"] = "uncertain") -> dict:
+                         visual_review: Literal["matches", "differs", "uncertain"]) -> dict:
         """Check a candidate graph against source evidence using the agent's visual review."""
         with open(image_path, "rb") as handle:
             response = httpx.post(

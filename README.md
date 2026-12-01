@@ -92,14 +92,14 @@ source sequence together when reviewing a result.
 
 ## Perception routing
 
-`start_full_pipeline` and `start_sar_recovery` accept `perception_provider`. The default, `agent`, routes the pipeline’s vision and language requests to the coding session. Select `deployment` only when the user explicitly asks to use the server’s models. Agent tasks can stay queued while the session is closed and wait for any required answers. Record the returned task ID to check the same run from another MCP session.
+Harness routes vision and language requests from `start_full_pipeline` and `start_sar_recovery` to the coding session. Tasks can stay queued while the session is closed and wait for any required answers. Keep the task ID to continue from another MCP session.
 
 In agent mode, the pipeline waits at
 `awaiting_perception` for its answer and goes on by itself once every
 answer has landed. If the coding session closes, open another session
 connected to the same deployment, call `task_status` with the original
 task ID, and follow `next_action`. Workbench can copy a resume prompt.
-Submitted answers and checkpoints carry over. If `task_status` reports `retry_pages`, call `retry_measurement_review` and follow the new task ID. A retry keeps the original perception provider and reuses its saved reviews.
+Submitted answers and checkpoints carry over. For an incomplete agent task, follow the retry action returned by `task_status`. The retry reuses the agent’s saved reviews.
 
 `perception_batch` returns the pending requests as
 bounded batches (`BIOCHEMINSIGHT_PERCEPTION_BATCH`, default 8), each
