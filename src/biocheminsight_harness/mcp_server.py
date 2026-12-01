@@ -377,13 +377,19 @@ def create_server():
         the task runs, `elapsed_seconds` says how long it has taken and
         `eta_seconds` how long it is expected to still need (None until
         its pace is known); once completed, `result` holds the download
-        URL and the per-table URLs. download_task_result saves the zip."""
+        URL and the per-table URLs. download_task_result saves the zip.
+        Show `progress_display` in user-visible updates on the first status,
+        at state changes, and about once a minute while monitoring."""
         task = _task_state(task_id)
         status = task.get("status")
         progress = float(task.get("progress") or 0.0)
         out = {"task_id": task_id, "status": status, "progress": progress,
                "message": task.get("message"), "error": task.get("error"),
                "created_at": task.get("created_at"), "updated_at": task.get("updated_at")}
+        if status in {"pending", "running", "awaiting_perception", "completed"}:
+            percent = 100 if status == "completed" else min(99, max(0, int(progress * 100)))
+            filled = percent // 10
+            out["progress_display"] = f"{'█' * filled}{'░' * (10 - filled)} {percent}%"
         for key in ("last_progress_at", "queue_position", "queued_ahead", "queue_size",
                     "elapsed_seconds", "estimated_start_seconds"):
             if task.get(key) is not None:

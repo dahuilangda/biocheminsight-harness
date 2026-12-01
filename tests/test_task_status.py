@@ -71,6 +71,7 @@ def test_status_carries_the_deployments_timestamps_and_queue_position(monkeypatc
     assert out["queue_position"] == 2
     assert out["task_id"] == "t1"
     assert out["next_action"] == "poll"
+    assert out["progress_display"] == "██░░░░░░░░ 20%"
 
 
 @pytest.mark.parametrize("arguments, provider", [
@@ -139,6 +140,7 @@ def test_a_completed_task_returns_download_and_table_links(monkeypatch):
     server = _session(monkeypatch, get, lambda request: httpx.Response(500))
     out = _status(server)
 
+    assert out["progress_display"] == "██████████ 100%"
     assert out["result"]["export_url"] == "https://deploy.example/api/tasks/t1/exports"
     assert sorted(out["result"]["tables"]) == ["assays", "sar", "structures"]
     assert out["result"]["tables"]["structures"] == "https://deploy.example/api/tasks/t1/structures"
@@ -206,7 +208,9 @@ def test_failed_recovery_reports_preserved_open_gaps(monkeypatch):
     })])
     server = _session(monkeypatch, get, lambda request: httpx.Response(500))
 
-    assert _status(server)["recovery"] == {"status": "blocked_provider", "open_gaps": 3}
+    out = _status(server)
+    assert out["recovery"] == {"status": "blocked_provider", "open_gaps": 3}
+    assert "progress_display" not in out
 
 
 def test_recovery_reports_gap_counts_by_field(monkeypatch):
