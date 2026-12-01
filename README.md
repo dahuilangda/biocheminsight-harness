@@ -91,7 +91,7 @@ source sequence together when reviewing a result.
 
 ## Perception routing
 
-`start_full_pipeline` and `start_sar_recovery` accept `perception_provider`. The default, `agent`, sends image and text requests to the coding session. Select `deployment` to run with the server's models and keep processing after the coding session closes. Record the returned task ID to check the same run from another MCP session.
+`start_full_pipeline` and `start_sar_recovery` accept `perception_provider`. The default, `agent`, routes the pipeline’s vision and language requests to the coding session. Select `deployment` to run with the server's models and keep processing after the coding session closes. Record the returned task ID to check the same run from another MCP session.
 
 In agent mode, the pipeline waits at
 `awaiting_perception` for its answer and goes on by itself once every
@@ -103,6 +103,8 @@ under a band with its number, and are answered with one JSON object
 keyed by the number. The single-request tools
 (`pipeline_perception_requests`, `fetch_perception_sheet`,
 `pipeline_perception_answer`) remain for agents that prefer them.
+`task_status` reports the pending count and next action. Load prompts and
+sheets with `perception_batch` when there is work to answer.
 `task_status` passes the deployment's timestamps and queue position,
 adds `elapsed_seconds` and `eta_seconds` while the task runs (the
 estimate learns its pace and leaves the perception waits out), and on

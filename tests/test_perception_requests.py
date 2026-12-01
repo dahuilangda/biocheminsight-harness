@@ -1,4 +1,5 @@
 """Perception requests as the polling tools surface them."""
+import asyncio
 import base64
 import json
 
@@ -45,11 +46,26 @@ def deployment(monkeypatch):
 def test_status_carries_requests_while_the_task_still_reports_running(deployment):
     tools, calls, _pending, task = deployment
     assert task["status"] == "running"
-    out = tools["task_status"]("t1")
+    out = asyncio.run(tools["task_status"]("t1"))
     waiting = out["awaiting_perception"]
     assert waiting["pending"] == 12
+    assert out["progress_display"] == "Waiting for agent perception (12 pending)"
     assert [r["request_id"] for r in waiting["requests"]] == ["r1", "r2"]
     assert calls.count("/api/tasks/t1/perception/requests") == 1
+
+
+@pytest.mark.parametrize("count", [0, 12])
+def test_status_uses_summary_count_without_loading_requests(deployment, count):
+    tools, calls, _pending, task = deployment
+    task.update(status="awaiting_perception", perception_pending=count)
+
+    out = asyncio.run(tools["task_status"]("t1"))
+
+    assert calls == ["/api/tasks/t1"]
+    assert out["next_action"] == ("perception_batch" if count else "poll")
+    assert out["progress_display"] == (
+        "Waiting for agent perception (12 pending)" if count else "Waiting to resume"
+    )
 
 
 def test_requests_carry_a_download_url_and_no_server_path(deployment):
@@ -63,27 +79,27 @@ def test_requests_carry_a_download_url_and_no_server_path(deployment):
 def test_status_omits_the_block_when_nothing_is_pending(deployment):
     tools, _calls, pending, _task = deployment
     pending.update(requests=[], pending=0)
-    assert "awaiting_perception" not in tools["task_status"]("t1")
+    assert "awaiting_perception" not in asyncio.run(tools["task_status"]("t1"))
     assert tools["pipeline_perception_requests"]("t1") == []
 
 
 def test_status_keeps_the_block_when_only_the_total_is_known(deployment):
     tools, _calls, pending, _task = deployment
     pending.update(requests=[])
-    out = tools["task_status"]("t1")
+    out = asyncio.run(tools["task_status"]("t1"))
     assert out["awaiting_perception"] == {"pending": 12, "requests": []}
 
 
 @pytest.mark.parametrize("status, note", [
-    ("awaiting_perception", "All answers are in and the task is being resumed. Keep polling."),
-    ("pending", "The task is queued or starting; its next requests appear here. Keep polling."),
+    ("awaiting_perception", "Perception answers received. Waiting to resume."),
+    ("pending", "Queued for a worker."),
 ])
 def test_status_says_what_an_idle_task_is_doing(deployment, status, note):
     tools, _calls, pending, task = deployment
     pending["requests"], pending["pending"] = [], 0
     task["status"] = status
 
-    out = tools["task_status"]("t1")
+    out = asyncio.run(tools["task_status"]("t1"))
 
     assert "awaiting_perception" not in out
     assert out["note"] == note
@@ -93,7 +109,7 @@ def test_status_adds_no_note_to_a_running_task(deployment):
     tools, _calls, pending, _task = deployment
     pending["requests"], pending["pending"] = [], 0
 
-    assert "note" not in tools["task_status"]("t1")
+    assert "note" not in asyncio.run(tools["task_status"]("t1"))
 
 
 def test_a_text_question_carries_no_sheet_url(deployment):
@@ -183,7 +199,7 @@ def test_the_batch_tool_limits_itself_and_says_when_nothing_is_pending(deploymen
     empty = _run(_call(server, "perception_batch", {"task_id": "t1"}))
     note = json.loads(empty.content[0].text)
     assert note["pending"] == 0
-    assert note["note"] == "All answers are in and the task is being resumed. Keep polling."
+    assert note["note"] == "Perception answers received. Waiting to resume."
 
 
 def test_the_answers_tool_submits_a_whole_batch(deployment, monkeypatch):

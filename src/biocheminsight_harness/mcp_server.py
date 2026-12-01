@@ -25,8 +25,8 @@ from . import identity
 from .shortcuts import install_shortcuts
 
 _IDLE_NOTES = {
-    "awaiting_perception": "All answers are in and the task is being resumed. Keep polling.",
-    "pending": "The task is queued or starting; its next requests appear here. Keep polling.",
+    "awaiting_perception": "Perception answers received. Waiting to resume.",
+    "pending": "Queued for a worker.",
 }
 
 
@@ -90,6 +90,7 @@ def create_server():
     transfer_capacity = CapacityLimiter(2)
     submission_capacity = CapacityLimiter(1)
     perception_capacity = CapacityLimiter(1)
+    status_capacity = CapacityLimiter(4)
 
     def bounded_tool(capacity):
         def decorate(function):
@@ -366,21 +367,14 @@ def create_server():
             return client.start_sar_recovery(task_id, max_actions, perception_provider=perception_provider)
 
     @mcp.tool()
+    @bounded_tool(status_capacity)
     def task_status(task_id: str) -> dict:
-        """Poll a pipeline task. Whenever the task has unanswered requests,
-        a bounded batch of them (perception_batch_size, default 8) rides in
-        the response with `pending` as the true total. Answer them with
-        perception_batch and perception_answers; the single-request tools
-        work too, each request carrying a `sheet_url` for its image, or
-        none when it is a text question whose `prompt` is the whole
-        request. The task goes on by itself after the last answer; while
-        it waits or starts with nothing to answer, `note` says so. While
-        the task runs, `elapsed_seconds` says how long it has taken and
-        `eta_seconds` how long it is expected to still need (None until
-        its pace is known); once completed, `result` holds the download
-        URL and the per-table URLs. download_task_result saves the zip.
-        Show `progress_display` in user-visible updates on the first status,
-        at state changes, and about once a minute while monitoring."""
+        """Check the current stage, progress, and next action. When
+        next_action is perception_batch, load the requests with that tool
+        and submit answers with perception_answers. Follow progress_display
+        in user updates when the stage changes or about once a minute.
+        Timing estimates are included when available. Completed tasks include
+        result links for download_task_result."""
         task = _task_state(task_id)
         status = task.get("status")
         progress = float(task.get("progress") or 0.0)
@@ -424,13 +418,20 @@ def create_server():
         if out.get("perception_provider") == "deployment":
             out["next_action"] = "poll"
             return out
-        requests, pending = _pending_perception(task_id)
+        pending = task.get("perception_pending")
+        requests = []
+        if pending is None:
+            requests, pending = _pending_perception(task_id)
         if requests or pending:
             out["awaiting_perception"] = {"pending": pending, "requests": requests}
+            out.pop("eta_seconds", None)
+            out["progress_display"] = f"Waiting for agent perception ({pending} pending)"
             out["next_action"] = "perception_batch"
             return out
         if status in _IDLE_NOTES:
             out["note"] = _IDLE_NOTES[status]
+            if status == "awaiting_perception":
+                out["progress_display"] = "Waiting to resume"
         out["next_action"] = "poll"
         return out
 
