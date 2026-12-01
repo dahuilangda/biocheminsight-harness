@@ -124,8 +124,9 @@ upload_pdf → start_full_pipeline → task_status → download_task_result
 build_extraction_report(task_dir, out_path)
 ```
 
-The run declares agent perception: every model call of the pipeline is
-a request for you. When `task_status` returns `awaiting_perception`,
+Choose `agent` to answer perception requests in the coding session. For unattended execution, explicitly pass `perception_provider=deployment`. Keep the task ID across session restarts and check it with `task_status`. Follow `next_action` when available.
+
+When an agent run asks for `perception_batch`,
 take the next batch with `perception_batch`: each request comes as a
 text block (id, task name, prompt, any earlier answer of yours that
 was rejected) followed by its sheet image when it has one. Read every
@@ -141,9 +142,9 @@ merged or sar inline. Check the result’s coverage for failed pages, missing
 endpoints and incomplete sequences. The ZIP includes sequence evidence
 and page coverage when the document yields those records.
 
-The batch bound is a context budget: every sheet stays in your context
-as an image, so on a long backlog answer each batch from a fresh
-subagent context and let the coordinating session carry text only.
+Use the same task ID after a slow or interrupted status call. Compare `progress` and `last_progress_at` across polls. The `updated_at` timestamp includes ordinary status updates. A pending perception request needs an answer, while a queued task needs capacity.
+
+Use a smaller batch limit when the sheets are large. Submit the current batch before fetching more. A fresh MCP session can continue answering the pending requests for the same task ID.
 Images asked the same question come several to one sheet, each under
 a band with its number, and are answered with one JSON object keyed by
 the number, `{"1": {...}, "2": {...}}`. This works across hosts: the deployment and the

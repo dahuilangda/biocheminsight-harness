@@ -81,8 +81,9 @@ source sequence together when reviewing a result.
 
 ## Perception routing
 
-`start_full_pipeline` and `start_sar_recovery` send image and text perception
-requests to the calling coding session. The pipeline waits at
+`start_full_pipeline` and `start_sar_recovery` accept `perception_provider`. The default, `agent`, sends image and text requests to the coding session. Select `deployment` to run with the server's models and keep processing after the coding session closes. Record the returned task ID to check the same run from another MCP session.
+
+In agent mode, the pipeline waits at
 `awaiting_perception` for its answer and goes on by itself once every
 answer has landed. `perception_batch` returns the pending requests as
 bounded batches (`BIOCHEMINSIGHT_PERCEPTION_BATCH`, default 8), each

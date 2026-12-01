@@ -69,6 +69,29 @@ def test_status_carries_the_deployments_timestamps_and_queue_position(monkeypatc
     assert out["created_at"] == "2026-11-27T10:00:00"
     assert out["updated_at"] == "2026-11-27T10:05:00"
     assert out["queue_position"] == 2
+    assert out["task_id"] == "t1"
+    assert out["next_action"] == "poll"
+
+
+@pytest.mark.parametrize("arguments, provider", [
+    ({}, "agent"),
+    ({"perception_provider": "deployment"}, "deployment"),
+])
+def test_pipeline_routes_perception_over_mcp(monkeypatch, arguments, provider):
+    from unittest.mock import MagicMock
+
+    client = MagicMock()
+    client.start_full_pipeline.return_value = "task-1"
+    monkeypatch.setattr("biocheminsight_harness.client.BioChemInsightClient", lambda: client)
+    server = mcp_server.create_server()._mcp_server
+
+    result = _run(_call(server, "start_full_pipeline", {"pdf_id": "pdf-1", **arguments}))
+
+    assert not result.isError
+    client.start_full_pipeline.assert_called_once_with(
+        "pdf-1", structure_filter_strictness="strict", assemble_markush=True,
+        perception_provider=provider,
+    )
 
 
 def test_status_reports_server_timing(monkeypatch):
@@ -89,6 +112,22 @@ def test_status_reports_server_timing(monkeypatch):
     waiting = _status(server)
     assert waiting["elapsed_seconds"] == 130
     assert "eta_seconds" not in waiting
+
+
+def test_deployment_task_status_needs_no_perception_request(monkeypatch):
+    def get(request):
+        assert request.url.path == "/api/tasks/t1"
+        return httpx.Response(200, json=_task(
+            params={"perception_provider": "deployment"},
+            last_progress_at="2026-12-01T03:42:01+00:00",
+        ))
+
+    server = _session(monkeypatch, get, lambda request: httpx.Response(500))
+    out = _status(server)
+
+    assert out["next_action"] == "poll"
+    assert out["perception_provider"] == "deployment"
+    assert out["last_progress_at"] == "2026-12-01T03:42:01+00:00"
 
 
 def test_a_completed_task_returns_download_and_table_links(monkeypatch):

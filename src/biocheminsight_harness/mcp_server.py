@@ -342,24 +342,27 @@ def create_server():
     @mcp.tool()
     @bounded_tool(submission_capacity)
     def start_full_pipeline(pdf_id: str, strictness: str = "strict",
-                            assemble_markush: bool = True) -> str:
-        """Start BioChemInsight extraction with perception handled in the calling coding session."""
+                            assemble_markush: bool = True,
+                            perception_provider: Literal["agent", "deployment"] = "agent") -> str:
+        """Start asynchronous extraction. Use agent for perception in the current coding
+        session, or deployment for a job that runs independently of this session."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
             return client.start_full_pipeline(
                 pdf_id, structure_filter_strictness=strictness, assemble_markush=assemble_markush,
-                perception_provider="agent",
+                perception_provider=perception_provider,
             )
 
     @mcp.tool()
     @bounded_tool(submission_capacity)
-    def start_sar_recovery(task_id: str, max_actions: int = 8) -> str:
-        """Start BioChemInsight evidence recovery with perception handled in the calling coding session."""
+    def start_sar_recovery(task_id: str, max_actions: int = 8,
+                           perception_provider: Literal["agent", "deployment"] = "agent") -> str:
+        """Start asynchronous evidence recovery using the selected perception provider."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
-            return client.start_sar_recovery(task_id, max_actions, perception_provider="agent")
+            return client.start_sar_recovery(task_id, max_actions, perception_provider=perception_provider)
 
     @mcp.tool()
     def task_status(task_id: str) -> dict:
@@ -378,15 +381,18 @@ def create_server():
         task = _task_state(task_id)
         status = task.get("status")
         progress = float(task.get("progress") or 0.0)
-        out = {"status": status, "progress": progress,
+        out = {"task_id": task_id, "status": status, "progress": progress,
                "message": task.get("message"), "error": task.get("error"),
                "created_at": task.get("created_at"), "updated_at": task.get("updated_at")}
-        for key in ("queue_position", "queued_ahead", "queue_size", "elapsed_seconds", "estimated_start_seconds"):
+        for key in ("last_progress_at", "queue_position", "queued_ahead", "queue_size",
+                    "elapsed_seconds", "estimated_start_seconds"):
             if task.get(key) is not None:
                 out[key] = task[key]
         if task.get("estimated_remaining_seconds") is not None:
             out["eta_seconds"] = task["estimated_remaining_seconds"]
         params = task.get("params") or {}
+        if params.get("perception_provider"):
+            out["perception_provider"] = params["perception_provider"]
         if params.get("sar_execution_status"):
             out["recovery"] = {
                 "status": params["sar_execution_status"],
@@ -405,11 +411,20 @@ def create_server():
             }
             if coverage:
                 out["result"]["coverage"] = coverage
+        if status in {"completed", "failed", "canceled"}:
+            out["next_action"] = "download_task_result" if status == "completed" else "stop"
+            return out
+        if out.get("perception_provider") == "deployment":
+            out["next_action"] = "poll"
+            return out
         requests, pending = _pending_perception(task_id)
         if requests or pending:
             out["awaiting_perception"] = {"pending": pending, "requests": requests}
-        elif status in _IDLE_NOTES:
+            out["next_action"] = "perception_batch"
+            return out
+        if status in _IDLE_NOTES:
             out["note"] = _IDLE_NOTES[status]
+        out["next_action"] = "poll"
         return out
 
     @mcp.tool()
