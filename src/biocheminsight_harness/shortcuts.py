@@ -14,7 +14,7 @@ _SHORTCUTS = {
 
 
 def install_shortcuts(
-    root: Path, clients: Iterable[str] = _SHORTCUTS, *, show_paths: bool = False,
+    root: Path, clients: Iterable[str] = _SHORTCUTS, *, show_paths: bool = False, force: bool = False,
 ) -> int:
     """Install shortcuts under a home or workspace directory."""
     package = Path(__file__).resolve().parent
@@ -33,7 +33,9 @@ def install_shortcuts(
                         handle.write(content)
                 except FileExistsError:
                     if target.read_bytes() != content:
-                        raise FileExistsError(f"Existing shortcut differs: {target}") from None
+                        if not force:
+                            raise FileExistsError(f"Existing shortcut differs: {target}") from None
+                        target.write_bytes(content)
             except OSError as exc:
                 errors += 1
                 print(f"BioChemInsight shortcut setup: {exc}", file=sys.stderr)
@@ -47,6 +49,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Install BioChemInsight shortcuts.")
     parser.add_argument("--workspace", type=Path, help="Install in this workspace instead of your home directory.")
     parser.add_argument("--client", choices=_SHORTCUTS, action="append", help="Install for this client. Defaults to all three.")
+    parser.add_argument("--force", action="store_true", help="Replace existing BioChemInsight shortcut files.")
     args = parser.parse_args()
-    if install_shortcuts(args.workspace or Path.home(), args.client or _SHORTCUTS, show_paths=True):
+    if install_shortcuts(args.workspace or Path.home(), args.client or _SHORTCUTS, show_paths=True, force=args.force):
         parser.exit(1)

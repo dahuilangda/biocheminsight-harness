@@ -225,3 +225,17 @@ def test_recovery_reports_gap_counts_by_field(monkeypatch):
         "independent_name": 1,
         "ownership": 2,
     }
+
+
+@pytest.mark.parametrize(("state", "action"), [
+    (_task("failed", retry_pages=[195]), "retry_measurement_review"),
+    (_task("completed", type="patent_import", pdf_id="pdf", filename="patent.pdf"), "download_pdf"),
+])
+def test_status_surfaces_measurement_retry_and_patent_import(monkeypatch, state, action):
+    server = _session(monkeypatch, _handler([state]), lambda request: httpx.Response(500))
+    result = _status(server)
+    assert result["next_action"] == action
+    if action == "download_pdf":
+        assert result["result"]["pdf_id"] == "pdf"
+    else:
+        assert result["retry_pages"] == [195]

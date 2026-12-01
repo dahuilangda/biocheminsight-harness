@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import monotonic, sleep
 from typing import Any, Literal
+from urllib.parse import quote
 
 import httpx
 
@@ -24,6 +26,19 @@ class BioChemInsightClient:
                                       timeout=self.timeout * 4)
         response.raise_for_status()
         return response.json()["pdf_id"]
+
+    def fetch_patent_pdf(self, number: str) -> str:
+        response = self.http.post(f"{self.base_url}/api/patents/fetch", json={"number": number})
+        response.raise_for_status()
+        return response.json()["task_id"]
+
+    def download_pdf(self, pdf_id: str, dest: str | Path) -> Path:
+        return self._download(f"/api/pdfs/{quote(pdf_id, safe='')}/file", dest)
+
+    def retry_measurement_review(self, task_id: str) -> str:
+        response = self.http.post(f"{self.base_url}/api/tasks/{quote(task_id, safe='')}/retry")
+        response.raise_for_status()
+        return response.json()["task_id"]
 
     def start_full_pipeline(self, pdf_id: str,
                             structure_filter_strictness: str = "strict",
@@ -71,14 +86,20 @@ class BioChemInsightClient:
             task = self.task(export_id)
         if task["status"] != "completed":
             raise RuntimeError(task.get("error") or task.get("message") or task["status"])
+        return self._download(f"/api/tasks/{export_id}/download", dest)
+
+    def _download(self, route: str, dest: str | Path) -> Path:
         dest = Path(dest)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with self.http.stream(
-            "GET", f"{self.base_url}/api/tasks/{export_id}/download",
-            timeout=self.timeout * 4,
-        ) as response:
+        with self.http.stream("GET", f"{self.base_url}{route}", timeout=self.timeout * 4) as response:
             response.raise_for_status()
-            with open(dest, "wb") as handle:
-                for chunk in response.iter_bytes():
-                    handle.write(chunk)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            handle = NamedTemporaryFile(dir=dest.parent, delete=False)
+            temporary = Path(handle.name)
+            try:
+                with handle:
+                    for chunk in response.iter_bytes():
+                        handle.write(chunk)
+                temporary.replace(dest)
+            finally:
+                temporary.unlink(missing_ok=True)
         return dest

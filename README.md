@@ -4,7 +4,7 @@ Extract structures, peptide and antibody sequences, and measurements from resear
 
 ## Quick start
 
-1. Give your coding agent [this repository](https://github.com/dahuilangda/biocheminsight-harness) and ask it to install and register `biocheminsight-harness` as an MCP server.
+1. Give your coding agent [this repository](https://github.com/dahuilangda/biocheminsight-harness) and ask it to install and register `biocheminsight-harness` as an MCP server and run `biocheminsight-install-shortcuts --force` with the installed environment.
 2. Ask the agent to connect to `https://www.biocheminsight.top` or your own deployment and verify the connection with `deployment_status`.
 3. Give the agent a PDF path and describe what you want extracted. Ask for the results archive, source page references and the workbench review link.
 
@@ -14,7 +14,7 @@ See the [online guide](https://www.biocheminsight.top/docs#harness) for setup an
 
 ### Shortcuts
 
-Harness registers these shortcuts when its MCP server starts. If you upgrade an existing installation, reload the MCP connector and open a new client session.
+The installer writes the shortcuts to your home directory. Use `--workspace PATH` for a project-local install. After an upgrade, reload the MCP connector and open a new client session.
 
 | Client | Parse a PDF | Check a task |
 |---|---|---|
@@ -27,8 +27,7 @@ Harness registers these shortcuts when its MCP server starts. If you upgrade an 
 ```bash
 git clone https://github.com/dahuilangda/biocheminsight-harness.git
 cd biocheminsight-harness
-pip install -e ".[dev]"
-export BIOCHEMINSIGHT_URL=http://your-server:8000
+pip install -e ".[dev]" && biocheminsight-install-shortcuts --force
 ```
 
 MCP config (if your agent requires explicit registration):
@@ -83,6 +82,8 @@ source sequence together when reviewing a result.
 | `task_artifact_urls` | browser URLs for finished tables |
 | `batch_fail` | release a failed batch for another worker |
 | `ocr_pages` | Page text as Markdown |
+| `fetch_patent_pdf` / `download_pdf` | import a patent by publication number or save an existing PDF locally |
+| `retry_measurement_review` | queue a linked retry for incomplete measurement page review |
 | `upload_pdf` / `start_full_pipeline` / `task_status` / `task_list` / `download_task_result` | server pipeline; `task_status` carries elapsed/eta while running and the download and table links once completed |
 | `build_extraction_report` | markdown report |
 | `batch_partition` / `batch_claim` / `batch_complete` / `batch_merge` | parallel coordination |
@@ -91,14 +92,14 @@ source sequence together when reviewing a result.
 
 ## Perception routing
 
-`start_full_pipeline` and `start_sar_recovery` accept `perception_provider`. The default, `agent`, routes the pipeline’s vision and language requests to the coding session. Select `deployment` to run with the server's models and keep processing after the coding session closes. Record the returned task ID to check the same run from another MCP session.
+`start_full_pipeline` and `start_sar_recovery` accept `perception_provider`. The default, `agent`, routes the pipeline’s vision and language requests to the coding session. Select `deployment` only when the user explicitly asks to use the server’s models. Agent tasks can stay queued while the session is closed and wait for any required answers. Record the returned task ID to check the same run from another MCP session.
 
 In agent mode, the pipeline waits at
 `awaiting_perception` for its answer and goes on by itself once every
 answer has landed. If the coding session closes, open another session
 connected to the same deployment, call `task_status` with the original
 task ID, and follow `next_action`. Workbench can copy a resume prompt.
-Submitted answers and checkpoints carry over.
+Submitted answers and checkpoints carry over. If `task_status` reports `retry_pages`, call `retry_measurement_review` and follow the new task ID. A retry keeps the original perception provider and reuses its saved reviews.
 
 `perception_batch` returns the pending requests as
 bounded batches (`BIOCHEMINSIGHT_PERCEPTION_BATCH`, default 8), each

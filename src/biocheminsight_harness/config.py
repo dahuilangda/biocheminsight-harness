@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
+_PUBLIC_URL = "https://www.biocheminsight.top"
 _CONFIG_FILE = Path.home() / ".biocheminsight" / "config.json"
 
 
@@ -22,9 +23,14 @@ def _setting(env_key: str, file_key: str, default: str) -> str:
     return os.environ.get(env_key) or _config().get(file_key, default)
 
 
+def _canonical_url(url: str) -> str:
+    if url.rstrip("/") == "https://cc.biocats.top:6066":
+        return _PUBLIC_URL
+    return url
+
+
 def biocheminsight_url() -> str:
-    return _setting("BIOCHEMINSIGHT_URL", "biocheminsight_url",
-                    "http://127.0.0.1:8000")
+    return _canonical_url(_setting("BIOCHEMINSIGHT_URL", "biocheminsight_url", _PUBLIC_URL))
 
 
 def _is_local_url(url: str) -> bool:
@@ -46,7 +52,7 @@ def deployment_ocr_url(base_url: str) -> str | None:
 def harness_url() -> str:
     base = biocheminsight_url()
     default = "http://127.0.0.1:8011" if _is_local_url(base) else base
-    return _setting("BIOCHEMINSIGHT_HARNESS_URL", "harness_url", default)
+    return _canonical_url(_setting("BIOCHEMINSIGHT_HARNESS_URL", "harness_url", default))
 
 
 def perception_batch_size() -> int:
@@ -64,11 +70,11 @@ def save_deployment(url: str, ocr_url: str | None = None,
     cfg = _config()
     cfg.pop("biocheminsight_user", None)
     cfg.pop("biocheminsight_pass", None)
-    cfg["biocheminsight_url"] = url
+    cfg["biocheminsight_url"] = _canonical_url(url)
     if ocr_url:
         cfg["ocr_url"] = ocr_url
         cfg.pop("paddleocr_url", None)
     if harness_url_override:
-        cfg["harness_url"] = harness_url_override
+        cfg["harness_url"] = _canonical_url(harness_url_override)
     _CONFIG_FILE.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     return cfg

@@ -359,11 +359,39 @@ def create_server():
 
     @mcp.tool()
     @bounded_tool(submission_capacity)
+    def fetch_patent_pdf(number: str) -> str:
+        """Queue patent PDF import by publication number. Poll task_status for the PDF ID."""
+        from .client import BioChemInsightClient
+        client = BioChemInsightClient()
+        with client.http:
+            return client.fetch_patent_pdf(number)
+
+    @mcp.tool()
+    @bounded_tool(transfer_capacity)
+    def download_pdf(pdf_id: str, dest_path: str) -> str:
+        """Save the original server PDF to a local file path."""
+        from .client import BioChemInsightClient
+        client = BioChemInsightClient()
+        with client.http:
+            return str(client.download_pdf(pdf_id, dest_path))
+
+    @mcp.tool()
+    @bounded_tool(submission_capacity)
+    def retry_measurement_review(task_id: str) -> str:
+        """Queue a retry from saved reviews using the original task's perception provider."""
+        from .client import BioChemInsightClient
+        client = BioChemInsightClient()
+        with client.http:
+            return client.retry_measurement_review(task_id)
+
+    @mcp.tool()
+    @bounded_tool(submission_capacity)
     def start_full_pipeline(pdf_id: str, strictness: str = "strict",
                             assemble_markush: bool = True,
                             perception_provider: Literal["agent", "deployment"] = "agent") -> str:
-        """Start asynchronous extraction. Use agent for perception in the current coding
-        session, or deployment for a job that runs independently of this session."""
+        """Start extraction. Use agent and answer vision and text requests in this
+        coding session. Set deployment only when the user explicitly asks to use
+        BioChemInsight's models. Running asynchronously still supports agent perception."""
         from .client import BioChemInsightClient
         client = BioChemInsightClient()
         with client.http:
@@ -389,8 +417,9 @@ def create_server():
         next_action is perception_batch, load the requests with that tool
         and submit answers with perception_answers. Follow progress_display
         in user updates when the stage changes or about once a minute.
-        Timing estimates are included when available. Completed tasks include
-        result links for download_task_result."""
+        Timing estimates are included when available. Completed extractions
+        include result links. If a retry is available, it retains the task's
+        original perception provider."""
         task = _task_state(task_id)
         status = task.get("status")
         progress = float(task.get("progress") or 0.0)
@@ -417,12 +446,25 @@ def create_server():
             }
             if "sar_gaps_by_field" in params:
                 out["recovery"]["gaps_by_field"] = params["sar_gaps_by_field"]
+        if task.get("type") == "patent_import":
+            if status == "completed":
+                out["result"] = {key: task[key] for key in ("pdf_id", "filename") if task.get(key)}
+                out["next_action"] = "download_pdf"
+                return out
+            if status in {"pending", "running"}:
+                out["next_action"] = "poll"
+                return out
+        if status == "failed" and task.get("retry_pages"):
+            out["retry_pages"] = task["retry_pages"]
+            out["next_action"] = "retry_measurement_review"
+            return out
         if status == "completed":
             out["result"] = _result_links(task_id, task.get("type", ""))
             coverage = {
                 key: params[key]
                 for key in ("detected_sequence_pages", "sequence_records_count", "sequence_records_incomplete",
-                            "sequence_listing", "structure_evidence_gaps", "result_evidence_gaps", "failed_structure_pages",
+                            "sequence_listing", "structure_evidence_gaps", "result_evidence_gaps", "measurement_review_gaps",
+                            "failed_structure_pages",
                             "failed_assay_pages", "missing_assay_names")
                 if key in params
             }

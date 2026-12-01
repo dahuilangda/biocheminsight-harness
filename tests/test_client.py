@@ -60,3 +60,30 @@ def test_recovery_keeps_perception_in_the_calling_session():
         client = BioChemInsightClient(base_url="http://mock", http=http)
         for provider in ("agent", "deployment"):
             assert client.start_sar_recovery("source", 4, perception_provider=provider) == "recovery"
+
+
+def test_fetch_and_download_patent_pdf(tmp_path):
+    def handler(request):
+        if request.method == "POST":
+            assert request.url.path == "/api/patents/fetch"
+            assert json.loads(request.content) == {"number": "WO2024163691A1"}
+            return httpx.Response(202, json={"task_id": "import"})
+        assert request.url.path == "/api/pdfs/example/file"
+        return httpx.Response(200, content=b"%PDF-1.4")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        client = BioChemInsightClient(base_url="http://mock", http=http)
+        assert client.fetch_patent_pdf("WO2024163691A1") == "import"
+        dest = client.download_pdf("example", tmp_path / "source.pdf")
+        assert dest.read_bytes() == b"%PDF-1.4"
+
+
+def test_retry_measurement_review_preserves_task_settings():
+    def handler(request):
+        assert request.url.path == "/api/tasks/original/retry"
+        assert not request.content
+        return httpx.Response(202, json={"task_id": "retry"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        client = BioChemInsightClient(base_url="http://mock", http=http)
+        assert client.retry_measurement_review("original") == "retry"

@@ -42,7 +42,8 @@ def test_mass_arbitration_round_trip(harness_http):
 def test_default_url_points_at_deployment(monkeypatch):
     monkeypatch.delenv("BIOCHEMINSIGHT_HARNESS_URL", raising=False)
     monkeypatch.setattr("biocheminsight_harness.config._config", dict)
-    assert ":8011" in harness_url()
+    monkeypatch.delenv("BIOCHEMINSIGHT_URL", raising=False)
+    assert harness_url() == "https://www.biocheminsight.top"
 
 
 def test_post_does_not_send_legacy_credentials(monkeypatch):
@@ -89,3 +90,13 @@ def test_package_calls_use_the_workbench_and_chemistry_routes(monkeypatch):
         ("chemistry.example", "/v1/peptides/decompose", {"smiles": "CCO"}),
         ("workbench.example", "/api/chem/render", {"smiles": "CCO", "molblock": "source molfile", "width": 420, "height": 320, "image_format": "png"}),
     ]
+
+
+
+def test_legacy_deployment_settings_use_public_origin(monkeypatch):
+    from biocheminsight_harness.config import biocheminsight_url
+
+    monkeypatch.setenv("BIOCHEMINSIGHT_URL", "https://cc.biocats.top:6066/")
+    monkeypatch.setattr("biocheminsight_harness.config._config",
+                        lambda: {"harness_url": "https://cc.biocats.top:6066"})
+    assert biocheminsight_url() == harness_url() == "https://www.biocheminsight.top"
