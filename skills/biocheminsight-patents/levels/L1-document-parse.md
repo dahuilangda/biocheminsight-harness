@@ -19,3 +19,5 @@ When a private task fails or is canceled, use the resume action only when the us
 ## Verify
 
 For activity or ADME results, apply the [measurement evidence rules](../references/measurement-evidence.md). Inspect returned tables with `task_tables` and compare coverage with the requested pages and data. Check [compound identity evidence](../references/compound-identity.md) and assembly evidence before joining measurements. Use `open_review_workspace` to inspect disputed regions. For a local report, download and unpack the result before running `build_extraction_report`. Report gaps that affect the requested result.
+
+Use `download_task_workspace` to transfer a review workspace and `import_task_workspace` to open one. Include the source PDF for a transfer to a deployment without the original document.

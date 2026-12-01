@@ -115,9 +115,26 @@ class BioChemInsightClient:
             raise RuntimeError(task.get("error") or task.get("message") or task["status"])
         return self._download(f"/api/tasks/{export_id}/download", dest, headers=connection_headers(self.base_url))
 
-    def _download(self, route: str, dest: str | Path, *, headers: dict[str, str] | None = None) -> Path:
+    def download_workspace(self, task_id: str, dest: str | Path, *, include_source: bool = False) -> Path:
+        return self._download(
+            f"/api/tasks/{quote(task_id, safe='')}/workspace", dest, method="POST",
+            json={"include_source": include_source}, headers=connection_headers(self.base_url),
+        )
+
+    def import_workspace(self, path: str | Path, *, pdf_id: str | None = None) -> dict[str, Any]:
+        form = {"pdf_id": pdf_id} if pdf_id else {}
+        with Path(path).open("rb") as source:
+            response = self.http.post(
+                f"{self.base_url}/api/workspaces/import", files={"file": source}, data=form,
+                timeout=self.timeout * 4, headers=connection_headers(self.base_url, issuer=self.http),
+            )
+        response.raise_for_status()
+        return response.json()
+
+    def _download(self, route: str, dest: str | Path, *, method: str = "GET",
+                  json: dict[str, Any] | None = None, headers: dict[str, str] | None = None) -> Path:
         dest = Path(dest)
-        with self.http.stream("GET", f"{self.base_url}{route}", timeout=self.timeout * 4, headers=headers) as response:
+        with self.http.stream(method, f"{self.base_url}{route}", json=json, timeout=self.timeout * 4, headers=headers) as response:
             response.raise_for_status()
             dest.parent.mkdir(parents=True, exist_ok=True)
             handle = NamedTemporaryFile(dir=dest.parent, delete=False)

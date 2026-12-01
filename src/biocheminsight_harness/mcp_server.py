@@ -628,6 +628,24 @@ def create_server():
             dest = client.download_result(task_id, Path(dest_dir) / f"{task_id}.zip")
         return str(dest)
 
+    @mcp.tool(description="Download a review workspace as a .bci archive.")
+    @bounded_tool(transfer_capacity)
+    def download_task_workspace(task_id: str, dest_path: str, include_source: bool = False) -> str:
+        from .client import BioChemInsightClient
+
+        client = BioChemInsightClient()
+        with client.http:
+            return str(client.download_workspace(task_id, dest_path, include_source=include_source))
+
+    @mcp.tool(description="Open a .bci archive as a new task. Supply the PDF ID if the archive points to a source unavailable on this deployment.")
+    @bounded_tool(transfer_capacity)
+    def import_task_workspace(path: str, pdf_id: str | None = None) -> dict:
+        from .client import BioChemInsightClient
+
+        client = BioChemInsightClient()
+        with client.http:
+            return client.import_workspace(path, pdf_id=pdf_id)
+
     @mcp.tool()
     def local_task_stats(root: str = ".") -> dict:
         """Inventory local tasks and result archives under the supplied workspace path."""

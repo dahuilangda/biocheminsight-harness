@@ -124,3 +124,22 @@ def test_task_connection_is_issued_once(tmp_path, monkeypatch):
             task_connection.connection_headers("http://fixture", issuer=http)
     assert issued == ["/api/task-connections"]
     assert next(tmp_path.iterdir()).stat().st_mode & 0o077 == 0
+
+
+def test_transfer_workspace_preserves_archive_and_uses_task_connection(tmp_path):
+    def handler(request):
+        assert request.method == "POST"
+        assert request.headers["authorization"] == "Bearer fixture"
+        if request.url.path == "/api/tasks/t1/workspace":
+            assert json.loads(request.content) == {"include_source": True}
+            return httpx.Response(200, content=b"workspace contents")
+        assert request.url.path == "/api/workspaces/import"
+        body = request.read()
+        assert b"original-pdf" in body and b"workspace contents" in body
+        return httpx.Response(201, json={"task": {"task_id": "imported"}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        client = BioChemInsightClient(base_url="https://mock", http=http)
+        archive = client.download_workspace("t1", tmp_path / "task.bci", include_source=True)
+        assert archive.read_bytes() == b"workspace contents"
+        assert client.import_workspace(archive, pdf_id="original-pdf")["task"]["task_id"] == "imported"
