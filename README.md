@@ -14,31 +14,13 @@ See the [online guide](https://www.biocheminsight.top/docs#harness) for setup an
 
 ### Shortcuts
 
-Connect the Harness MCP and open this repository as a workspace in your client.
+Harness registers these shortcuts when its MCP server starts. If you upgrade an existing installation, reload the MCP connector and open a new client session.
 
-| Client | Parse a PDF | Check a task | Copy to the same path in another workspace |
-|---|---|---|---|
-| WorkBuddy | `/bci "./sample.pdf"` | `/bci status <task-id>` | [`.codebuddy/commands/bci.md`](.codebuddy/commands/bci.md) |
-| Claude Code | `/bci "./sample.pdf"` | `/bci status <task-id>` | [`.claude/commands/bci.md`](.claude/commands/bci.md) |
-| Codex | `$bci "./sample.pdf"` | `$bci status <task-id>` | [`.agents/skills/bci/`](.agents/skills/bci/) |
-
-#### Install or upgrade
-
-Harness 0.1.1 installs the three shortcuts in your home directory when its MCP server starts. Upgrade the Harness in the Python environment used by your MCP connector, reload the connector, and open a new client session.
-
-```sh
-python -m pip install --upgrade "git+https://github.com/dahuilangda/biocheminsight-harness.git"
-```
-
-To register the command immediately in a specific workspace, run the bundled installer from the same environment:
-
-```sh
-biocheminsight-install-shortcuts --workspace "/path/to/workspace"
-```
-
-Omit `--workspace` to install for your user account. Use `--client workbuddy`, `--client claude`, or `--client codex` to install for one client. Existing files are preserved, and differences are reported as conflicts.
-
-You can also attach a single PDF and send `/bci`. The parse shortcut tracks the extraction, saves the ZIP in the workspace, and returns the Workbench review link. The status shortcut checks the supplied task ID.
+| Client | Parse a PDF | Check a task |
+|---|---|---|
+| WorkBuddy | `/bci "./sample.pdf"` | `/bci status <task-id>` |
+| Claude Code | `/bci "./sample.pdf"` | `/bci status <task-id>` |
+| Codex | `$bci "./sample.pdf"` | `$bci status <task-id>` |
 
 ### Manual install (optional)
 
