@@ -536,7 +536,7 @@ def create_server():
         """Recent pipeline tasks of the deployment, latest first: each with
         id, type, status, progress, message, updated_at. `status` narrows
         to one status (running, awaiting_perception, completed, failed).
-        Includes your private tasks and public deployment tasks."""
+        Includes public job status for other tasks. Task details require access."""
         from .config import biocheminsight_url
         r = httpx.get(
             f"{biocheminsight_url().rstrip('/')}/api/tasks",
