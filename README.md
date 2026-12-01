@@ -95,7 +95,12 @@ source sequence together when reviewing a result.
 
 In agent mode, the pipeline waits at
 `awaiting_perception` for its answer and goes on by itself once every
-answer has landed. `perception_batch` returns the pending requests as
+answer has landed. If the coding session closes, open another session
+connected to the same deployment, call `task_status` with the original
+task ID, and follow `next_action`. Workbench can copy a resume prompt.
+Submitted answers and checkpoints carry over.
+
+`perception_batch` returns the pending requests as
 bounded batches (`BIOCHEMINSIGHT_PERCEPTION_BATCH`, default 8), each
 with its sheet as image content, and `perception_answers` submits a
 batch. Images asked the same question come several to one sheet, each

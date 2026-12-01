@@ -68,6 +68,20 @@ def test_status_uses_summary_count_without_loading_requests(deployment, count):
     )
 
 
+def test_long_perception_wait_explains_how_to_resume(deployment):
+    tools, calls, _pending, task = deployment
+    task.update(status="awaiting_perception", perception_pending=3,
+                updated_at="2020-01-01T00:00:00+00:00")
+
+    out = asyncio.run(tools["task_status"]("t1"))
+
+    assert calls == ["/api/tasks/t1"]
+    assert out["next_action"] == "perception_batch"
+    assert "task_id=t1" in out["resume_hint"]
+    assert "at least 5 minutes" in out["note"]
+    assert out["perception_wait_seconds"] >= 300
+
+
 def test_requests_carry_a_download_url_and_no_server_path(deployment):
     tools, _calls, _pending, _task = deployment
     for request in tools["pipeline_perception_requests"]("t1"):

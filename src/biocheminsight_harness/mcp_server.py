@@ -5,6 +5,7 @@ import base64
 import json
 import re
 import time
+from datetime import datetime, timezone
 from functools import partial, wraps
 from pathlib import Path
 from typing import Any, Literal
@@ -24,10 +25,25 @@ from . import frontend
 from . import identity
 from .shortcuts import install_shortcuts
 
+_LONG_PERCEPTION_WAIT_SECONDS = 300
+
 _IDLE_NOTES = {
     "awaiting_perception": "Perception answers received. Waiting to resume.",
     "pending": "Queued for a worker.",
 }
+
+
+def _perception_wait_seconds(task: dict) -> int | None:
+    updated_at = task.get("updated_at")
+    if task.get("status") != "awaiting_perception" or not updated_at:
+        return None
+    try:
+        started = datetime.fromisoformat(updated_at)
+    except ValueError:
+        return None
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
 
 
 def _write_measurement_prompt(session_id: str, out_dir: str, prompt: dict) -> Path:
@@ -427,6 +443,18 @@ def create_server():
             out.pop("eta_seconds", None)
             out["progress_display"] = f"Waiting for agent perception ({pending} pending)"
             out["next_action"] = "perception_batch"
+            out["resume_hint"] = (
+                f"In a new Harness session, call task_status with task_id={task_id} "
+                "and follow next_action to continue the same task."
+            )
+            waited = _perception_wait_seconds(task)
+            if waited is not None:
+                out["perception_wait_seconds"] = waited
+                if waited >= _LONG_PERCEPTION_WAIT_SECONDS:
+                    out["note"] = (
+                        "This stage has been waiting for at least 5 minutes. "
+                        "If the agent session closed, continue in a new Harness session."
+                    )
             return out
         if status in _IDLE_NOTES:
             out["note"] = _IDLE_NOTES[status]
