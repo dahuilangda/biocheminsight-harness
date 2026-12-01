@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "biocheminsight-harness"
-version = "0.1.1"
+version = "0.1.2"
 description = "Agent toolkit for BioChemInsight: patent and literature parsing driven from coding agents"
 readme = "README.md"
 requires-python = ">=3.11"
